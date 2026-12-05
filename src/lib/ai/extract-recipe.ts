@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages'
 import { createClient } from '@/lib/supabase/server'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 import { parseJsonFromText } from './json-response'
 import { MAX_ARTICLE_CHARS } from './article-limits'
 
@@ -40,7 +41,7 @@ Rules:
 - Ignore unrelated content such as comments, related-post links, or navigation text`
 
   return {
-    model: 'claude-haiku-4-5-20251001',
+    model: MODELS.extractRecipe,
     max_tokens: 4096,
     messages: [{ role: 'user', content: prompt }],
   }

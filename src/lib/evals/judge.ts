@@ -1,8 +1,9 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { MessageCreateParamsNonStreaming as BetaRequest } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import type { DivisionScore } from './types'
+import { MODELS } from '@/lib/ai/models'
 
-export const JUDGE_MODEL = 'claude-sonnet-5-5'
+export const JUDGE_MODEL = MODELS.evalJudge
 
 /** The judge prompt for step division, as written for the dapcook evals. */
 export function stepDivisionPrompt(source: string, steps: readonly string[]): string {

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { LANGUAGE_NAMES } from '@/lib/constants/languages'
 import type { TagSuggestions } from '@/types/recipe'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 
 const client = new Anthropic()
 
@@ -89,7 +90,7 @@ Return a JSON object with EXACTLY this structure, no other text:
 
   try {
     const response = await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+      model: MODELS.suggestTags,
       max_tokens: 256,
       messages: [{ role: 'user', content: prompt }],
     })
