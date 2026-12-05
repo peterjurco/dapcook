@@ -188,6 +188,16 @@
     "importButton": "Import",
     "addManually": "Add recipe manually instead",
     "worksWellWith": "Works well with",
-    "worksWellWithOther": "and most recipe sites with structured data"
+    "worksWellWithOther": "and most recipe sites with structured data",
+    "stepReadingPhotos": "Reading the recipe from your photos...",
+    "photosHeading": "Import from screenshots or photos",
+    "photosSubtitle": "Take screenshots of a recipe page, or photos of a cookbook, and we'll read the recipe from them.",
+    "choosePhotos": "Choose photos",
+    "addMorePhotos": "Add more",
+    "importPhotos": "{count, plural, one {Import # photo} other {Import # photos}}",
+    "removePhoto": "Remove photo {number}",
+    "photoAlt": "Photo {number}",
+    "photosTooMany": "That's as much as one import can read (up to {max} screens).",
+    "tryScreenshots": "Import screenshots instead"
   }
 }
