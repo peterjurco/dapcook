@@ -2,8 +2,7 @@
 
 import { useActionState } from 'react'
 import { runSuiteAction, type RunSuiteState } from '../actions'
-
-const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']
+import { MODELS } from '@/lib/ai/models'
 
 export function SuiteForm({
   prompt, sampleCount, defaultModel, judgeModel,
@@ -33,7 +32,7 @@ export function SuiteForm({
             className="w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
           />
           <datalist id="suite-models">
-            {[defaultModel, ...MODELS.filter((m) => m !== defaultModel)].map((m) => <option key={m} value={m} />)}
+            {[defaultModel, ...MODELS.evalCandidates.filter((m) => m !== defaultModel)].map((m) => <option key={m} value={m} />)}
           </datalist>
         </label>
         <label>

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { Ingredient, Step, TagSuggestions } from '@/types/recipe'
 import { createClient } from '@/lib/supabase/server'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 import { normalizeUnit } from '@/lib/units/normalize-unit'
 import { sanitizeTagSuggestions, tagSuggestionRules, type TagPromptContext } from './suggest-tags'
 
@@ -96,7 +97,7 @@ Rules:
   let response: Anthropic.Message
   try {
     response = await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+      model: MODELS.parseRecipe,
       max_tokens: 4096,
       messages: [{ role: 'user', content: prompt }],
     })

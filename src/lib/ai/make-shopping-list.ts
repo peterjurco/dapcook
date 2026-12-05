@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { ShoppingItem, ShoppingCategory } from '@/types/database'
 import { createClient } from '@/lib/supabase/server'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 import { normalizeUnit } from '@/lib/units/normalize-unit'
 
 const client = new Anthropic()
@@ -79,7 +80,7 @@ Here are the shopping items:
 ${JSON.stringify(inputItems, null, 2)}`
 
   const response = await client.messages.create({
-    model: process.env.SHOPPING_AI_MODEL ?? 'claude-haiku-4-5-20251001',
+    model: process.env.SHOPPING_AI_MODEL ?? MODELS.shoppingList,
     max_tokens: 8192,
     messages: [{ role: 'user', content: prompt }],
   })

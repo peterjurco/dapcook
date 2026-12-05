@@ -1,0 +1,27 @@
+# Checks the Claude models in src/lib/ai/models.ts against Anthropic's model
+# deprecations page every Monday. A failed run (and GitHub's failure email)
+# means a model is deprecated or retired: move to a newer one. A warning means a
+# model's earliest retirement date has passed and it can be deprecated any time.
+# Run it by hand: Actions → Model deprecations → Run workflow.
+name: Model deprecations
+
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-model-deprecations.ts

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { Ingredient, Step } from '@/types/recipe'
 import { createClient } from '@/lib/supabase/server'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 import { LANGUAGE_NAMES } from '@/lib/constants/languages'
 import { normalizeUnit } from '@/lib/units/normalize-unit'
 
@@ -57,7 +58,7 @@ ${JSON.stringify(content, null, 2)}
 Return ONLY valid JSON matching the exact same structure. No other text.`
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-5-5',
+    model: MODELS.transformRecipe,
     max_tokens: 16000,
     output_config: { effort: 'low' },
     messages: [{ role: 'user', content: prompt }],
