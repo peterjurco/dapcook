@@ -188,6 +188,16 @@
     "importButton": "Importovať",
     "addManually": "Radšej pridať recept ručne",
     "worksWellWith": "Funguje dobre s",
-    "worksWellWithOther": "a väčšinou stránok s receptami so štruktúrovanými dátami"
+    "worksWellWithOther": "a väčšinou stránok s receptami so štruktúrovanými dátami",
+    "stepReadingPhotos": "Čítam recept z fotiek...",
+    "photosHeading": "Import zo snímok obrazovky alebo fotiek",
+    "photosSubtitle": "Odfoťte si obrazovku s receptom alebo stranu z kuchárky a recept z nich prečítame.",
+    "choosePhotos": "Vybrať fotky",
+    "addMorePhotos": "Pridať ďalšie",
+    "importPhotos": "{count, plural, one {Importovať # fotku} few {Importovať # fotky} other {Importovať # fotiek}}",
+    "removePhoto": "Odstrániť fotku {number}",
+    "photoAlt": "Fotka {number}",
+    "photosTooMany": "Viac jeden import neprečíta (najviac {max} obrazoviek).",
+    "tryScreenshots": "Importovať radšej snímky obrazovky"
   }
 }

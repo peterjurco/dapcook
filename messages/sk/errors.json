@@ -7,7 +7,7 @@
   "urlRequired": "URL je povinná",
   "invalidUrl": "Neplatná URL",
   "contentRequired": "Obsah je povinný",
-  "scrapeBlocked": "Táto stránka blokuje automatický import. Skúste recept pridať ručne.",
+  "scrapeBlocked": "Táto stránka blokuje automatický import. Importujte radšej snímky obrazovky receptu alebo ho pridajte ručne.",
   "scrapeNotFound": "Túto stránku sa nepodarilo nájsť. Skontrolujte URL.",
   "scrapeTimeout": "Stránka odpovedala príliš dlho. Skúste to znova, alebo recept pridajte ručne.",
   "scrapeUnreachable": "Stránku sa nepodarilo načítať. Skontrolujte URL, alebo recept pridajte ručne.",
@@ -15,5 +15,10 @@
   "createHouseholdFailed": "Nepodarilo sa vytvoriť domácnosť",
   "linkHouseholdFailed": "Nepodarilo sa prepojiť domácnosť s profilom",
   "invalidInviteCode": "Neplatný pozývací odkaz",
-  "joinHouseholdFailed": "Nepodarilo sa pripojiť k domácnosti"
+  "joinHouseholdFailed": "Nepodarilo sa pripojiť k domácnosti",
+  "photoImportUnavailable": "Import z fotiek momentálne nie je dostupný.",
+  "photosRequired": "Vyberte aspoň jednu snímku obrazovky alebo fotku.",
+  "photosInvalid": "Tieto obrázky sa nedajú importovať. Použite najviac {max} obrázkov vo formáte JPEG, PNG, WebP alebo GIF.",
+  "photoReadFailed": "Fotky sa nepodarilo prečítať. Skúste to znova.",
+  "photoNoRecipe": "Na obrázkoch sa nepodarilo nájsť recept. Skontrolujte, či sú na nich vidieť ingrediencie aj postup."
 }

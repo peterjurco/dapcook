@@ -7,7 +7,7 @@
   "urlRequired": "URL is required",
   "invalidUrl": "Invalid URL",
   "contentRequired": "content is required",
-  "scrapeBlocked": "This site is blocking automated imports. Try adding the recipe manually instead.",
+  "scrapeBlocked": "This site is blocking automated imports. Import screenshots of the recipe instead, or add it manually.",
   "scrapeNotFound": "That page couldn't be found. Double-check the URL.",
   "scrapeTimeout": "That page took too long to respond. Try again, or add the recipe manually.",
   "scrapeUnreachable": "Couldn't reach that page. Check the URL, or add the recipe manually.",
@@ -15,5 +15,10 @@
   "createHouseholdFailed": "Failed to create household",
   "linkHouseholdFailed": "Failed to link household to profile",
   "invalidInviteCode": "Invalid invite link",
-  "joinHouseholdFailed": "Failed to join household"
+  "joinHouseholdFailed": "Failed to join household",
+  "photoImportUnavailable": "Importing from photos isn't available right now.",
+  "photosRequired": "Choose at least one screenshot or photo.",
+  "photosInvalid": "Those images can't be imported. Use up to {max} JPEG, PNG, WebP or GIF images.",
+  "photoReadFailed": "Couldn't read the photos. Please try again.",
+  "photoNoRecipe": "Couldn't find a recipe in those images. Make sure the ingredients and steps are visible."
 }

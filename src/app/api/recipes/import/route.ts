@@ -1,12 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getTranslations } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
-import { scrapeRecipe } from '@/lib/scraper'
+import { scrapeRecipe, type ScrapeResult } from '@/lib/scraper'
+import {
+  extractRecipeFromImages,
+  PHOTO_MEDIA_TYPES,
+  type PhotoMediaType,
+  type RecipePhoto,
+} from '@/lib/ai/extract-recipe-from-images'
 import { parseRecipeData } from '@/lib/ai/parse-recipe'
 import { transformRecipe } from '@/lib/ai/transform-recipe'
 import { needsUnitConversion } from '@/lib/units/unit-system'
 import { categorizeTranslationError } from '@/lib/ai/translation-error'
 import { categorizeScrapeError } from '@/lib/scraper/scrape-error'
+import { MAX_PHOTOS } from '@/lib/recipes/prepare-recipe-photos'
 import { LANGUAGE_NAMES } from '@/lib/constants/languages'
 import { defaultLocale } from '@/i18n/config'
 import { getUserTranslations } from '@/i18n/server-utils'
@@ -23,6 +30,46 @@ function encode(data: ImportEvent): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`)
 }
 
+// Opus reading several screenshots can take well over the default limit.
+export const maxDuration = 120
+
+/** The Messages API's per-image limit. */
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+type ImportInput =
+  | { kind: 'url'; url: string }
+  | { kind: 'photos'; photos: RecipePhoto[]; sourceUrl: string }
+
+/** Optional http(s) link a photo import keeps as its source; anything else is dropped. */
+function optionalSourceUrl(value: FormDataEntryValue | null): string {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : ''
+  } catch {
+    return ''
+  }
+}
+
+async function readPhotos(form: FormData): Promise<RecipePhoto[] | 'missing' | 'invalid'> {
+  const files = form.getAll('photos').filter((entry): entry is File => typeof entry !== 'string')
+  if (files.length === 0) return 'missing'
+  if (files.length > MAX_PHOTOS) return 'invalid'
+
+  const photos: RecipePhoto[] = []
+  for (const file of files) {
+    const mediaType = file.type.toLowerCase()
+    if (!(PHOTO_MEDIA_TYPES as readonly string[]).includes(mediaType) || file.size === 0 || file.size > MAX_PHOTO_BYTES) {
+      return 'invalid'
+    }
+    photos.push({
+      mediaType: mediaType as PhotoMediaType,
+      data: Buffer.from(await file.arrayBuffer()).toString('base64'),
+    })
+  }
+  return photos
+}
+
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
   const user = await getCurrentUser()
@@ -37,29 +84,79 @@ export async function POST(request: NextRequest) {
   const t = await getUserTranslations(profile, 'errors')
   const tRecipes = await getUserTranslations(profile, 'recipes')
 
-  const body = await request.json() as { url?: string }
-  const url = body.url?.trim()
-  if (!url) return NextResponse.json({ error: t('urlRequired') }, { status: 400 })
-  try { new URL(url) } catch {
-    return NextResponse.json({ error: t('invalidUrl') }, { status: 400 })
+  let input: ImportInput
+  if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+    if (process.env.RECIPE_IMPORT_USE_AI !== 'true') {
+      return NextResponse.json({ error: t('photoImportUnavailable') }, { status: 400 })
+    }
+    const form = await request.formData().catch(() => null)
+    const photos = form ? await readPhotos(form) : 'missing'
+    if (photos === 'missing') return NextResponse.json({ error: t('photosRequired') }, { status: 400 })
+    if (photos === 'invalid') {
+      return NextResponse.json({ error: t('photosInvalid', { max: MAX_PHOTOS }) }, { status: 400 })
+    }
+    input = { kind: 'photos', photos, sourceUrl: optionalSourceUrl(form!.get('source_url')) }
+  } else {
+    const body = await request.json() as { url?: string }
+    const url = body.url?.trim()
+    if (!url) return NextResponse.json({ error: t('urlRequired') }, { status: 400 })
+    try { new URL(url) } catch {
+      return NextResponse.json({ error: t('invalidUrl') }, { status: 400 })
+    }
+    input = { kind: 'url', url }
   }
 
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: ImportEvent) => controller.enqueue(encode(event))
 
-      // Step 1: Scrape
-      send({ type: 'step', key: 'scraping', message: tRecipes('import.stepScraping') })
-      let scrapeResult: Awaited<ReturnType<typeof scrapeRecipe>>
-      try {
-        scrapeResult = await scrapeRecipe(url, {
-          householdId: profile?.household_id ?? undefined,
-          onExtracting: () => send({ type: 'step', key: 'extracting', message: tRecipes('import.stepExtracting') }),
-        })
-      } catch (err) {
-        send({ type: 'error', error: categorizeScrapeError(err, t).message })
-        controller.close()
-        return
+      // Step 1: Scrape the page, or read the photos
+      let scrapeResult: ScrapeResult
+      if (input.kind === 'photos') {
+        send({ type: 'step', key: 'reading', message: tRecipes('import.stepReadingPhotos') })
+        let extracted: Awaited<ReturnType<typeof extractRecipeFromImages>>
+        try {
+          extracted = await extractRecipeFromImages(input.photos, profile?.household_id ?? undefined)
+        } catch (err) {
+          console.error('[import] Photo extraction failed:', err)
+          send({ type: 'error', error: t('photoReadFailed') })
+          controller.close()
+          return
+        }
+        if (!extracted) {
+          send({ type: 'error', error: t('photoNoRecipe') })
+          controller.close()
+          return
+        }
+        const { language, rawIngredients, rawSteps, ...photoMeta } = extracted
+        scrapeResult = {
+          raw: {
+            title: photoMeta.title,
+            description: photoMeta.description,
+            source_url: input.sourceUrl,
+            image_url: null,
+            prep_time_min: photoMeta.prepTimeMin,
+            cook_time_min: photoMeta.cookTimeMin,
+            servings: photoMeta.servings,
+            tags: [],
+            partial: false,
+            rawIngredients,
+            rawSteps,
+          },
+          detectedLanguage: language ?? undefined,
+        }
+      } else {
+        send({ type: 'step', key: 'scraping', message: tRecipes('import.stepScraping') })
+        try {
+          scrapeResult = await scrapeRecipe(input.url, {
+            householdId: profile?.household_id ?? undefined,
+            onExtracting: () => send({ type: 'step', key: 'extracting', message: tRecipes('import.stepExtracting') }),
+          })
+        } catch (err) {
+          send({ type: 'error', error: categorizeScrapeError(err, t).message })
+          controller.close()
+          return
+        }
       }
 
       // Step 2: Household lookup, then parse
