@@ -57,8 +57,9 @@ ${JSON.stringify(content, null, 2)}
 Return ONLY valid JSON matching the exact same structure. No other text.`
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-4-5-20250929',
-    max_tokens: 8192,
+    model: 'claude-sonnet-5-5',
+    max_tokens: 16000,
+    output_config: { effort: 'low' },
     messages: [{ role: 'user', content: prompt }],
   })
 
@@ -66,7 +67,9 @@ Return ONLY valid JSON matching the exact same structure. No other text.`
     void logAiUsage(await createClient(), householdId, 'recipe_transform', response.usage)
   }
 
-  const text = response.content[0].type === 'text' ? response.content[0].text : ''
+  // Sonnet 5.5 thinks by default, so the reply can open with a thinking block.
+  const textBlock = response.content.find((block) => block.type === 'text')
+  const text = textBlock?.type === 'text' ? textBlock.text : ''
   const jsonMatch = text.match(/\{[\s\S]*\}/)
   if (!jsonMatch) {
     console.error('[transform-recipe] No JSON in AI response, returning original. Excerpt:', text.slice(0, 200))

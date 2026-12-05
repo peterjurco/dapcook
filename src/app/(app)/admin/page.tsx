@@ -18,9 +18,9 @@ function formatTokens(n: number): string {
   return String(n)
 }
 
-// Priced at claude-sonnet-4-5 rates: $3/MTok input, $15/MTok output
+// Priced at claude-sonnet-5-5 rates: $2/MTok input, $10/MTok output
 function formatCost(inputTokens: number, outputTokens: number): string {
-  const cost = (inputTokens / 1_000_000) * 3 + (outputTokens / 1_000_000) * 15
+  const cost = (inputTokens / 1_000_000) * 2 + (outputTokens / 1_000_000) * 10
   return `$${cost.toFixed(4)}`
 }
 

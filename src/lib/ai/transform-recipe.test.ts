@@ -56,6 +56,25 @@ describe('transformRecipe', () => {
     expect(result).toEqual(mockContent)
   })
 
+  it('uses claude-sonnet-5-5', async () => {
+    mockAnthropicResponse(mockContent)
+    await transformRecipe(mockContent, { targetLanguage: 'sk' }, 'hh-1')
+    expect(getCreateMock().mock.calls[0][0].model).toBe('claude-sonnet-5-5')
+  })
+
+  it('reads the JSON from the text block when a thinking block comes first', async () => {
+    const translated: RecipeContent = { ...mockContent, title: 'Cestoviny Carbonara' }
+    mockCreate.mockResolvedValue({
+      content: [
+        { type: 'thinking', thinking: '', signature: 'sig' },
+        { type: 'text', text: JSON.stringify(translated) },
+      ],
+      usage: { input_tokens: 100, output_tokens: 200 },
+    })
+    const result = await transformRecipe(mockContent, { targetLanguage: 'sk' }, 'hh-1')
+    expect(result.title).toBe('Cestoviny Carbonara')
+  })
+
   it('short-circuits when no options are provided', async () => {
     const result = await transformRecipe(mockContent, {}, 'hh-1')
     expect(result).toBe(mockContent)
