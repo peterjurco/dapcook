@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
-import { Import, Loader2, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
+import { Import, Loader2, AlertCircle, RefreshCw, CheckCircle2, Images } from 'lucide-react'
 import { RecipeForm } from '@/components/recipe/RecipeForm'
+import { PhotoImport } from '@/components/recipe/PhotoImport'
+import { prepareRecipePhotos } from '@/lib/recipes/prepare-recipe-photos'
 import type { RecipeDraft } from '@/types/recipe'
 import type { TranslationError } from '@/lib/ai/translation-error'
 import type { ImportEvent } from '@/app/api/recipes/import/route'
@@ -31,25 +33,44 @@ export default function ImportRecipePage() {
   const [draft, setDraft] = useState<RecipeDraft | null>(null)
   const [translationError, setTranslationError] = useState<TranslationError | null>(null)
   const [retrying, setRetrying] = useState(false)
+  /** Whether the last error came from a link import, which photos can stand in for. */
+  const [urlImportFailed, setUrlImportFailed] = useState(false)
+  const openPhotoPicker = useRef<(() => void) | null>(null)
 
   async function handleImport(e: React.FormEvent) {
     e.preventDefault()
     setPageState('importing')
     setSteps([])
     setError(null)
+    const failed = await runImport({
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    })
+    setUrlImportFailed(failed)
+  }
 
+  async function handlePhotoImport(files: File[]) {
+    setPageState('importing')
+    setSteps([])
+    setError(null)
+    setUrlImportFailed(false)
+    const form = new FormData()
+    for (const tile of await prepareRecipePhotos(files)) form.append('photos', tile)
+    // A link that couldn't be fetched still names where the recipe came from.
+    if (url.trim()) form.append('source_url', url.trim())
+    await runImport({ body: form })
+  }
+
+  /** Streams an import; resolves true when it ended in an error. */
+  async function runImport(init: Pick<RequestInit, 'headers' | 'body'>): Promise<boolean> {
     try {
-      const res = await fetch('/api/recipes/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
-      })
+      const res = await fetch('/api/recipes/import', { method: 'POST', ...init })
 
       if (!res.ok) {
         const data = await res.json() as { error?: string }
         setError(data.error ?? t('import.couldNotImport'))
         setPageState('idle')
-        return
+        return true
       }
 
       const reader = res.body!.getReader()
@@ -73,7 +94,7 @@ export default function ImportRecipePage() {
           } else if (event.type === 'error') {
             setError(event.error)
             setPageState('idle')
-            return
+            return true
           } else if (event.type === 'done') {
             if (event.translationError) {
               setDraft(event.draft)
@@ -83,13 +104,17 @@ export default function ImportRecipePage() {
               setDraft(event.draft)
               setPageState('review')
             }
-            return
+            return false
           }
         }
       }
+      setError(t('import.genericError'))
+      setPageState('idle')
+      return true
     } catch {
       setError(t('import.genericError'))
       setPageState('idle')
+      return true
     }
   }
 
@@ -266,11 +291,31 @@ export default function ImportRecipePage() {
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
               {error}
             </div>
-            <Link href="/recipes/new" className="mt-2 inline-block font-medium underline hover:no-underline">
-              {t('import.addManually')}
-            </Link>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              {urlImportFailed && (
+                <button
+                  type="button"
+                  onClick={() => openPhotoPicker.current?.()}
+                  className="inline-flex items-center gap-1.5 font-medium underline hover:no-underline"
+                >
+                  <Images size={14} />
+                  {t('import.tryScreenshots')}
+                </button>
+              )}
+              <Link href="/recipes/new" className="inline-block font-medium underline hover:no-underline">
+                {t('import.addManually')}
+              </Link>
+            </div>
           </div>
         )}
+
+        <div className="mt-8 pt-6 border-t border-gray-100 space-y-1">
+          <h2 className="text-sm font-semibold text-gray-900">{t('import.photosHeading')}</h2>
+          <p className="text-sm text-gray-500">{t('import.photosSubtitle')}</p>
+          <div className="pt-2">
+            <PhotoImport onImport={(files) => void handlePhotoImport(files)} openPickerRef={openPhotoPicker} />
+          </div>
+        </div>
 
         <div className="mt-8 space-y-2">
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{t('import.worksWellWith')}</p>

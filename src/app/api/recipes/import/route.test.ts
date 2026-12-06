@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 import { POST } from './route'
 import type { ImportEvent } from './route'
@@ -10,6 +10,10 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('@/lib/scraper', () => ({ scrapeRecipe: vi.fn() }))
 vi.mock('@/lib/ai/parse-recipe', () => ({ parseRecipeData: vi.fn() }))
 vi.mock('@/lib/ai/transform-recipe', () => ({ transformRecipe: vi.fn() }))
+vi.mock('@/lib/ai/extract-recipe-from-images', () => ({
+  extractRecipeFromImages: vi.fn(),
+  PHOTO_MEDIA_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+}))
 vi.mock('next-intl/server', () => ({
   getTranslations: async ({ namespace }: { namespace: string }) => (key: string, values?: TranslationValues) =>
     mockTranslate(namespace, key, values),
@@ -19,6 +23,7 @@ import { createClient } from '@/lib/supabase/server'
 import { scrapeRecipe } from '@/lib/scraper'
 import { parseRecipeData } from '@/lib/ai/parse-recipe'
 import { transformRecipe } from '@/lib/ai/transform-recipe'
+import { extractRecipeFromImages } from '@/lib/ai/extract-recipe-from-images'
 import { authMock } from '@/test/authMock'
 
 const mockUser = { id: 'user-1' }
@@ -326,5 +331,115 @@ describe('POST /api/recipes/import', () => {
     const done = getDoneEvent(await collectEvents(res))
     expect(done!.draft.title).toBe('Pasta')  // untranslated
     expect(done!.translationError?.type).toBe('rate_limit')
+  })
+})
+
+describe('POST /api/recipes/import — photos', () => {
+  const photoRecipe = {
+    title: 'Zemiaková polievka',
+    description: 'Sýta polievka.',
+    servings: 4,
+    prepTimeMin: 15,
+    cookTimeMin: null,
+    language: 'sk',
+    rawIngredients: ['600 g zemiakov'],
+    rawSteps: ['Uvaríme.'],
+  }
+
+  function photoReq(files: File[], sourceUrl?: string) {
+    const form = new FormData()
+    for (const file of files) form.append('photos', file)
+    if (sourceUrl !== undefined) form.append('source_url', sourceUrl)
+    return new NextRequest('http://localhost/api/recipes/import', { method: 'POST', body: form })
+  }
+
+  const jpeg = () => new File([new Uint8Array([1, 2, 3])], 'shot.jpg', { type: 'image/jpeg' })
+
+  beforeEach(() => {
+    vi.stubEnv('RECIPE_IMPORT_USE_AI', 'true')
+    vi.mocked(extractRecipeFromImages).mockResolvedValue(photoRecipe)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('reads the photos and returns a draft with the given source link', async () => {
+    const res = await POST(photoReq([jpeg(), jpeg()], 'https://gymbeam.sk/blog/polievka/'))
+    const events = await collectEvents(res)
+
+    const photos = vi.mocked(extractRecipeFromImages).mock.calls[0][0]
+    expect(photos).toEqual([
+      { mediaType: 'image/jpeg', data: 'AQID' },
+      { mediaType: 'image/jpeg', data: 'AQID' },
+    ])
+    expect(vi.mocked(extractRecipeFromImages).mock.calls[0][1]).toBe('hh-1')
+    expect(scrapeRecipe).not.toHaveBeenCalled()
+    expect(parseRecipeData).toHaveBeenCalledWith(['600 g zemiakov'], ['Uvaríme.'], 'hh-1', expect.anything())
+
+    const steps = events.filter(e => e.type === 'step').map(e => (e as Extract<ImportEvent, { type: 'step' }>).key)
+    expect(steps).toEqual(['reading', 'parsing'])
+    const done = getDoneEvent(events)
+    expect(done?.draft).toMatchObject({
+      title: 'Zemiaková polievka',
+      source_url: 'https://gymbeam.sk/blog/polievka/',
+      image_url: null,
+      servings: 4,
+      prep_time_min: 15,
+      partial: false,
+    })
+  })
+
+  it('drops a source link that is not http(s)', async () => {
+    const res = await POST(photoReq([jpeg()], 'javascript:alert(1)'))
+    const done = getDoneEvent(await collectEvents(res))
+    expect(done?.draft.source_url).toBe('')
+  })
+
+  it('skips translation when the photos are already in the household language', async () => {
+    vi.mocked(createClient).mockResolvedValue(makeSupabase(mockUser, {
+      preferred_language: 'sk', preferred_units: 'metric', translation_enabled: true,
+    }) as unknown as Awaited<ReturnType<typeof createClient>>)
+
+    await collectEvents(await POST(photoReq([jpeg()])))
+
+    expect(transformRecipe).not.toHaveBeenCalled()
+  })
+
+  it('reports an error when no recipe is found in the photos', async () => {
+    vi.mocked(extractRecipeFromImages).mockResolvedValue(null)
+    const events = await collectEvents(await POST(photoReq([jpeg()])))
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
+    expect(parseRecipeData).not.toHaveBeenCalled()
+  })
+
+  it('reports an error when reading the photos fails', async () => {
+    vi.mocked(extractRecipeFromImages).mockRejectedValue(new Error('overloaded'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const events = await collectEvents(await POST(photoReq([jpeg()])))
+    expect(events.at(-1)).toMatchObject({ type: 'error' })
+  })
+
+  it('returns 400 without photos', async () => {
+    const res = await POST(photoReq([]))
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 400 for a file that is not a supported image', async () => {
+    const res = await POST(photoReq([new File(['x'], 'a.pdf', { type: 'application/pdf' })]))
+    expect(res.status).toBe(400)
+    expect(extractRecipeFromImages).not.toHaveBeenCalled()
+  })
+
+  it('returns 400 for more photos than one import reads', async () => {
+    const res = await POST(photoReq(Array.from({ length: 13 }, jpeg)))
+    expect(res.status).toBe(400)
+  })
+
+  it('returns 400 when AI import is turned off', async () => {
+    vi.stubEnv('RECIPE_IMPORT_USE_AI', 'false')
+    const res = await POST(photoReq([jpeg()]))
+    expect(res.status).toBe(400)
+    expect(extractRecipeFromImages).not.toHaveBeenCalled()
   })
 })
