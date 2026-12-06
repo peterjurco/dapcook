@@ -2,12 +2,13 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { createClient } from '@/lib/supabase/server'
 import { logAiUsage } from './log-usage'
+import { MODELS } from './models'
 import { parseJsonFromText } from './json-response'
 import { toExtractedRecipe } from './extract-recipe'
 
 const client = new Anthropic()
 
-export const PHOTO_IMPORT_MODEL = 'claude-opus-5-5'
+export const PHOTO_IMPORT_MODEL = MODELS.extractRecipeFromImages
 
 /** Media types the Messages API accepts for image blocks. */
 export const PHOTO_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const

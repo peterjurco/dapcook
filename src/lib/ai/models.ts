@@ -8,6 +8,8 @@ export const MODELS = {
   transformRecipe: 'claude-sonnet-5-5',
   /** AI recipe import from a page. */
   extractRecipe: 'claude-haiku-4-5-20251001',
+  /** Recipe import from screenshots or photos (vision). */
+  extractRecipeFromImages: 'claude-opus-5-5',
   /** Recipe import from pasted text. */
   parseRecipe: 'claude-haiku-4-5-20251001',
   suggestTags: 'claude-haiku-4-5-20251001',
