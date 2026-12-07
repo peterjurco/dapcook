@@ -52,7 +52,7 @@ export function SuiteForm({
       <p className="mt-2 text-xs text-gray-500">
         {sampleCount} {sampleCount === 1 ? 'sample' : 'samples'}: inputs with an expected output, bad inputs left out.
         Runs the production extraction request with this model, then judges step division with{' '}
-        <span className="font-mono">{judgeModel}</span> where instruction completeness passed. Default:{' '}
+        <span className="font-mono">{judgeModel}</span> where the steps invent nothing and cover the required steps. Default:{' '}
         <span className="font-mono">{defaultModel}</span> (production).
       </p>
       {pending && <p className="mt-2 text-sm text-gray-600">Running… this can take a few minutes; keep the tab open.</p>}

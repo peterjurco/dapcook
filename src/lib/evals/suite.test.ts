@@ -5,7 +5,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
 
 import type Anthropic from '@anthropic-ai/sdk'
 import { buildStepDivisionRequest, JUDGE_MODEL, judgeStepDivision, stepDivisionPrompt } from './judge'
-import { runExtractRecipeSuite, suiteSamples, summarize } from './suite'
+import { isLegacyResult, runExtractRecipeSuite, suiteSamples, summarize } from './suite'
 import type { EvalCase } from './types'
 
 const extract = vi.fn()
@@ -57,7 +57,7 @@ describe('runExtractRecipeSuite', () => {
     expect(suiteSamples(cases).map((c) => c.id)).toEqual(['a'])
   })
 
-  it('runs the production request with the chosen model and judges division when the steps are complete', async () => {
+  it('runs the production request with the chosen model and judges division when the step content passes', async () => {
     extract.mockResolvedValue(reply(['2 Eggs', '1 cup milk'], ['Whisk everything. Fry in a pan.']))
     judge.mockResolvedValue(text('{"reasoning":"Whisking and frying are separate stages.","pass":false}'))
 
@@ -68,7 +68,7 @@ describe('runExtractRecipeSuite', () => {
     expect(extract.mock.calls[0][0].messages[0].content).toContain('Pancakes. 2 eggs')
     expect(result.samples.map((s) => s.attempt)).toEqual([1, 2])
     expect(result.samples[0]).toMatchObject({
-      ingredients: { pass: true }, completeness: { pass: true },
+      ingredients: { pass: true }, faithfulness: { pass: true }, coverage: { pass: true },
       division: { status: 'fail', reasoning: 'Whisking and frying are separate stages.' },
     })
     expect(summarize(result)).toMatchObject({
@@ -76,12 +76,34 @@ describe('runExtractRecipeSuite', () => {
     })
   })
 
-  it('skips the judge when instruction completeness fails', async () => {
+  it('skips the judge when a required step is missing', async () => {
     extract.mockResolvedValue(reply(['2 eggs', '1 cup milk'], ['Whisk everything.']))
     const result = await runExtractRecipeSuite([sample('a')], { model: 'm', runsPerSample: 1, client })
     expect(judge).not.toHaveBeenCalled()
-    expect(result.samples[0].completeness).toEqual({ pass: false, missing: ['fry in a pan'], extra: [] })
+    expect(result.samples[0].coverage).toEqual({ pass: false, missing: ['Fry in a pan.'], extra: [] })
     expect(result.samples[0].division.status).toBe('skipped')
+  })
+
+  it('skips the judge when the steps invent text, even if every required step is there', async () => {
+    extract.mockResolvedValue(reply(['2 eggs', '1 cup milk'], ['Whisk everything.', 'Fry in a pan.', 'Serve with maple syrup.']))
+    const result = await runExtractRecipeSuite([sample('a')], { model: 'm', runsPerSample: 1, client })
+    expect(judge).not.toHaveBeenCalled()
+    expect(result.samples[0]).toMatchObject({
+      coverage: { pass: true }, faithfulness: { pass: false, extra: ['Serve with maple syrup.'] },
+    })
+  })
+
+  it('still summarizes results saved with the old word-for-word step check', () => {
+    const old = {
+      id: 'x', prompt: 'extract-recipe' as const, createdAt: '', model: 'm', judgeModel: 'j', runsPerSample: 1,
+      samples: [{
+        caseId: 'a', label: 'a', url: null, attempt: 1, output: null, rawText: '', usage: { input_tokens: 0, output_tokens: 0 }, durationMs: 0,
+        ingredients: { pass: true, missing: [], extra: [] }, completeness: { pass: true, missing: [], extra: [] },
+        division: { status: 'pass' as const },
+      }],
+    }
+    expect(isLegacyResult(old)).toBe(true)
+    expect(summarize(old)).toMatchObject({ completeness: { passed: 1, of: 1 }, allPassed: { passed: 1, of: 1 }, coverage: { of: 0 } })
   })
 
   it('records an extraction failure or unusable reply on the sample', async () => {

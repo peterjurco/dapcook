@@ -79,7 +79,7 @@ export interface ListScore {
 }
 
 export interface DivisionScore {
-  /** skipped: not judged because instruction completeness failed. */
+  /** skipped: not judged because the step content (faithfulness or coverage) failed. */
   status: 'pass' | 'fail' | 'skipped' | 'error'
   reasoning?: string
   /** Model that actually answered (differs from the judge model after a refusal fallback). */
@@ -99,7 +99,15 @@ export interface SampleResult {
   /** The extraction call failed or its reply wasn't usable JSON. */
   error?: string
   ingredients: ListScore
-  completeness: ListScore
+  /** Steps hold only text from the source (invented sentences in `extra`). */
+  faithfulness?: ListScore
+  /** Every required step is in the output (`missing` lists the rest). */
+  coverage?: ListScore
+  /**
+   * Results saved before the faithfulness/coverage checks: all steps compared
+   * word for word with the expected steps. Kept so old runs still display.
+   */
+  completeness?: ListScore
   division: DivisionScore
   usage: { input_tokens: number; output_tokens: number }
   durationMs: number

@@ -2,16 +2,26 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getPromptInfo } from '@/lib/evals/prompts'
 import { getSuiteResult } from '@/lib/evals/store'
-import { summarize } from '@/lib/evals/suite'
+import { isLegacyResult, samplePassed, summarize } from '@/lib/evals/suite'
 import type { ListScore, SampleResult } from '@/lib/evals/types'
 import { Check, Rate } from '../../../_components/Rate'
 
 export const dynamic = 'force-dynamic'
 
-const status = (s: ListScore) => (s.pass ? 'pass' : 'fail')
+const status = (s: ListScore | undefined) => (s?.pass ? 'pass' : 'fail')
 
-function Diff({ title, score }: { title: string; score: ListScore }) {
-  if (score.pass || (!score.missing.length && !score.extra.length)) return null
+/** The step checks a result was scored with: the current pair, or the old word-for-word comparison. */
+function stepChecks(legacy: boolean) {
+  return legacy
+    ? [{ title: 'Complete', label: 'Instruction completeness', score: (x: SampleResult) => x.completeness }]
+    : [
+        { title: 'Faithful', label: 'Nothing invented', score: (x: SampleResult) => x.faithfulness },
+        { title: 'Coverage', label: 'Required steps', score: (x: SampleResult) => x.coverage },
+      ]
+}
+
+function Diff({ title, score }: { title: string; score: ListScore | undefined }) {
+  if (!score || score.pass || (!score.missing.length && !score.extra.length)) return null
   return (
     <div>
       <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</h4>
@@ -29,8 +39,8 @@ function Diff({ title, score }: { title: string; score: ListScore }) {
   )
 }
 
-function SampleDetails({ sample, prompt }: { sample: SampleResult; prompt: string }) {
-  const failed = !sample.ingredients.pass || !sample.completeness.pass || sample.division.status !== 'pass'
+function SampleDetails({ sample, prompt, legacy }: { sample: SampleResult; prompt: string; legacy: boolean }) {
+  const failed = !samplePassed(sample)
   return (
     <details className="group border-b border-gray-100 last:border-0" open={false}>
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm hover:bg-gray-50">
@@ -44,7 +54,9 @@ function SampleDetails({ sample, prompt }: { sample: SampleResult; prompt: strin
         </span>
         <span className="flex gap-5 text-center">
           <span className="w-16"><Check status={status(sample.ingredients)} /></span>
-          <span className="w-16"><Check status={status(sample.completeness)} /></span>
+          {stepChecks(legacy).map((c) => (
+            <span key={c.title} className="w-16"><Check status={status(c.score(sample))} /></span>
+          ))}
           <span className="w-16"><Check status={sample.division.status} /></span>
         </span>
       </summary>
@@ -55,7 +67,14 @@ function SampleDetails({ sample, prompt }: { sample: SampleResult; prompt: strin
           <span>{sample.usage.input_tokens} in / {sample.usage.output_tokens} out · {(sample.durationMs / 1000).toFixed(1)}s</span>
         </div>
         <Diff title="Ingredients" score={sample.ingredients} />
-        <Diff title="Instructions" score={sample.completeness} />
+        {legacy ? (
+          <Diff title="Instructions" score={sample.completeness} />
+        ) : (
+          <>
+            <Diff title="Invented: not in the source text" score={sample.faithfulness} />
+            <Diff title="Required steps not in the output" score={sample.coverage} />
+          </>
+        )}
         {sample.division.status !== 'skipped' && (
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">
@@ -89,9 +108,9 @@ export default async function SuiteResultPage({ params }: { params: Promise<{ pr
   const result = await getSuiteResult(info.id, resultId).catch(() => null)
   if (!result) notFound()
   const s = summarize(result)
+  const legacy = isLegacyResult(result)
   const sorted = [...result.samples].sort(
-    (a, b) => Number(a.ingredients.pass && a.completeness.pass && a.division.status === 'pass') -
-      Number(b.ingredients.pass && b.completeness.pass && b.division.status === 'pass') || a.label.localeCompare(b.label)
+    (a, b) => Number(samplePassed(a)) - Number(samplePassed(b)) || a.label.localeCompare(b.label)
   )
 
   return (
@@ -107,11 +126,18 @@ export default async function SuiteResultPage({ params }: { params: Promise<{ pr
         </p>
       </header>
 
-      <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {legacy && (
+        <p className="mb-3 rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-600">
+          Scored with the earlier check that compared all steps word for word with the expected steps.
+        </p>
+      )}
+      <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
           ['All checks', s.allPassed],
           ['Ingredients', s.ingredients],
-          ['Instruction completeness', s.completeness],
+          ...(legacy
+            ? [['Instruction completeness', s.completeness]]
+            : [['Nothing invented', s.faithfulness], ['Required steps', s.coverage]]),
           ['Step division (judged)', s.division],
         ].map(([label, rate]) => (
           <div key={label as string} className="rounded-lg border border-gray-200 bg-white p-3">
@@ -125,12 +151,18 @@ export default async function SuiteResultPage({ params }: { params: Promise<{ pr
         <div className="flex gap-x-4 border-b border-gray-100 px-3 py-2 text-xs text-gray-500">
           <span className="flex-1">Sample (failures first; click for details)</span>
           <span className="flex gap-5 text-center">
-            <span className="w-16">Ingredients</span><span className="w-16">Complete</span><span className="w-16">Division</span>
+            <span className="w-16">Ingredients</span>
+            {stepChecks(legacy).map((c) => <span key={c.title} className="w-16">{c.title}</span>)}
+            <span className="w-16">Division</span>
           </span>
         </div>
-        {sorted.map((sample) => <SampleDetails key={`${sample.caseId}-${sample.attempt}`} sample={sample} prompt={info.id} />)}
+        {sorted.map((sample) => (
+          <SampleDetails key={`${sample.caseId}-${sample.attempt}`} sample={sample} prompt={info.id} legacy={legacy} />
+        ))}
       </div>
-      <p className="mt-2 text-xs text-gray-500">Division “–”: not judged because instruction completeness failed.</p>
+      <p className="mt-2 text-xs text-gray-500">
+        Division “–”: not judged because the step content failed {legacy ? 'completeness' : '(something invented or a required step missing)'}.
+      </p>
     </div>
   )
 }

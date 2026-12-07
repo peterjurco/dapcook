@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { matchWords, scoreIngredients, scoreStepCompleteness } from './scoring'
+import { matchWords, scoreIngredients, scoreRequiredSteps, scoreStepFaithfulness } from './scoring'
 
 describe('matchWords', () => {
   it('ignores case, whitespace and punctuation, and unifies fractions', () => {
     expect(matchWords('  ¾ Cup  flour, sifted. ')).toEqual(matchWords('3/4 cup flour sifted'))
     expect(matchWords('1½ cups rice')).toEqual(matchWords('1 1/2 cups rice'))
     expect(matchWords('1⁄2 tsp salt')).toEqual(matchWords('½ tsp salt'))
+  })
+
+  it('reads glued words and numbers as separate words', () => {
+    expect(matchWords('Suroviny6 jabĺk200g múky')).toEqual(['suroviny', '6', 'jabĺk', '200', 'g', 'múky'])
   })
 
   it('keeps different numbers apart', () => {
@@ -35,27 +39,55 @@ describe('scoreIngredients', () => {
   })
 })
 
-describe('scoreStepCompleteness', () => {
-  const expected = ['Preheat the oven to 200 °C.', 'Mix the flour with the eggs, then bake for 20 minutes.']
+const SOURCE = `Grandma's pancakes
+Tip: use cold milk for fluffier pancakes.
+Postup
+Whisk the eggs with the milk and flour until smooth. Let the batter rest for 10 minutes.
+Heat a pan over medium heat, add butter and fry the pancakes for 2 minutes per side.
+Serve warm with jam.`
 
-  it('passes the same content split into steps differently', () => {
-    expect(scoreStepCompleteness(expected, ['Preheat the oven to 200°C. Mix the flour with the eggs,', 'then bake for 20 minutes']))
-      .toEqual({ pass: true, missing: [], extra: [] })
+describe('scoreStepFaithfulness', () => {
+  it('passes steps copied from the source however they are split, tips included', () => {
+    expect(scoreStepFaithfulness(SOURCE, [
+      'Whisk the eggs with the milk and flour until smooth.',
+      'Let the batter rest for 10 minutes. Heat a pan over medium heat, add butter and fry the pancakes for 2 minutes per side.',
+      'Tip: use cold milk for fluffier pancakes.',
+    ])).toEqual({ pass: true, missing: [], extra: [] })
   })
 
-  it('reports a missing passage and an added one', () => {
-    const result = scoreStepCompleteness(expected, ['Preheat the oven to 200 °C.', 'Mix the flour with the eggs.', 'Serve warm.'])
+  it('ignores case, whitespace and punctuation differences', () => {
+    expect(scoreStepFaithfulness(SOURCE, ['whisk the eggs with the milk, and flour until smooth']).pass).toBe(true)
+  })
+
+  it('reports invented, reworded or translated sentences', () => {
+    const result = scoreStepFaithfulness(SOURCE, [
+      'Whisk the eggs with the milk and flour until smooth. Rest the batter for ten minutes.',
+      'Sprinkle with sugar.',
+    ])
+    expect(result).toEqual({ pass: false, missing: [], extra: ['Rest the batter for ten minutes.', 'Sprinkle with sugar.'] })
+  })
+})
+
+describe('scoreRequiredSteps', () => {
+  const required = [
+    'Whisk the eggs with the milk and flour until smooth. Let the batter rest for 10 minutes.',
+    'Heat a pan over medium heat, add butter and fry the pancakes for 2 minutes per side.',
+  ]
+
+  it('passes when each required step is in the output, split differently and with extra source text', () => {
+    expect(scoreRequiredSteps(required, [
+      'Whisk the eggs with the milk and flour until smooth.',
+      'Let the batter rest for 10 minutes.',
+      'Heat a pan over medium heat, add butter and fry the pancakes for 2 minutes per side.',
+      'Serve warm with jam.',
+    ])).toEqual({ pass: true, missing: [], extra: [] })
+  })
+
+  it('reports required steps that are missing or changed', () => {
+    const result = scoreRequiredSteps(required, [
+      'Whisk the eggs with the milk and flour until smooth. Let the batter rest for 15 minutes.',
+    ])
     expect(result.pass).toBe(false)
-    expect(result.missing).toEqual(['then bake for 20 minutes'])
-    expect(result.extra).toEqual(['serve warm'])
-  })
-
-  it('reports a changed word as one missing and one extra word', () => {
-    const result = scoreStepCompleteness(['Bake for 20 minutes.'], ['Bake for 25 minutes.'])
-    expect(result).toEqual({ pass: false, missing: ['20'], extra: ['25'] })
-  })
-
-  it('fails empty output against expected steps', () => {
-    expect(scoreStepCompleteness(expected, []).missing).toHaveLength(1)
+    expect(result.missing).toEqual(required)
   })
 })

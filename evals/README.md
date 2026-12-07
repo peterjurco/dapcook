@@ -87,19 +87,30 @@ Turns the collected inputs into a repeatable test of the prompt, for example to
 compare a new model with the production one.
 
 1. **Write the expected output** on an input's page ("Expected output"): one
-   ingredient per line, steps separated by a blank line. Start from the page's
-   JSON-LD or from a run marked correct, then correct it by hand. Inputs with an
-   expected output (and not marked as bad input) are the suite's samples.
+   ingredient per line, and the **required steps** separated by a blank line.
+   Start from the page's JSON-LD or from a run marked correct, then correct it by
+   hand. For steps, keep only what must be there, as worded in the source; leave
+   out tips and notes the model may or may not keep. Inputs with an expected
+   output (and not marked as bad input) are the suite's samples.
 2. **Run the suite** from "Eval suite →" on the prompt page: pick the model under
    test (default: the production model) and how many runs per sample. It sends
    the production extraction request with that model and scores each output:
    - **Ingredients** (code): the same lines in any order, ignoring case,
      whitespace and punctuation; "¾", "3/4" and "3⁄4" are the same.
-   - **Instruction completeness** (code): all steps joined and compared word by
-     word with the same normalisation, so how the text is split into steps
-     doesn't matter. Missing and extra passages are listed.
-   - **Step division** (AI judge, `claude-sonnet-5-5`, prompt in
-     `src/lib/evals/judge.ts`): only when completeness passed.
+   - **Nothing invented** (code): every sentence of the model's steps appears in
+     the article text it was given (same normalisation). Catches invented,
+     reworded or translated text, whatever the split into steps.
+   - **Required steps** (code): each expected step appears in the model's steps
+     (joined, so a step may span a step boundary). Extra source text is fine.
+   - **Step division** (AI judge, prompt in `src/lib/evals/judge.ts`): only when
+     both step checks passed.
+
+   Why not compare the steps word for word with one expected text: where a step
+   ends, and whether a tip or note counts as a step, have several valid answers,
+   and the model picks differently from run to run. These checks fail only what
+   is wrong: missing steps, invented text, badly divided steps. Run each sample a
+   few times and look at the pass rate; a sample that passes only sometimes
+   points at an ambiguity in the prompt.
 
 Each run makes paid API calls (one extraction per sample and run, plus one judge
 call when completeness passes). Results are saved to `evals/results/`

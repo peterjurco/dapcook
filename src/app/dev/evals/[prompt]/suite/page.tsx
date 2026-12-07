@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { JUDGE_MODEL } from '@/lib/evals/judge'
 import { getPromptInfo } from '@/lib/evals/prompts'
 import { listCases, listSuiteResults } from '@/lib/evals/store'
-import { PRODUCTION_EXTRACT_MODEL, suiteSamples, summarize } from '@/lib/evals/suite'
+import { isLegacyResult, PRODUCTION_EXTRACT_MODEL, suiteSamples, summarize } from '@/lib/evals/suite'
 import { SuiteForm } from '../../_components/SuiteForm'
 import { Rate } from '../../_components/Rate'
 
@@ -23,8 +23,8 @@ export default async function SuitePage({ params }: { params: Promise<{ prompt: 
       <header className="mb-5 mt-2">
         <h1 className="text-2xl font-semibold">Eval suite</h1>
         <p className="mt-1 max-w-2xl text-sm text-gray-600">
-          Scores the prompt on every input with an expected output: ingredients and instruction completeness by
-          code, step division by an AI judge.
+          Scores the prompt on every input with an expected output. By code: ingredients, nothing invented in the
+          steps, required steps covered. By an AI judge: step division.
         </p>
       </header>
 
@@ -42,7 +42,8 @@ export default async function SuitePage({ params }: { params: Promise<{ prompt: 
                 <th className="px-3 py-2 font-normal">Model</th>
                 <th className="px-3 py-2 font-normal">All checks</th>
                 <th className="px-3 py-2 font-normal">Ingredients</th>
-                <th className="px-3 py-2 font-normal">Completeness</th>
+                <th className="px-3 py-2 font-normal">Nothing invented</th>
+                <th className="px-3 py-2 font-normal">Required steps</th>
                 <th className="px-3 py-2 font-normal">Division</th>
               </tr>
             </thead>
@@ -63,7 +64,16 @@ export default async function SuitePage({ params }: { params: Promise<{ prompt: 
                     <td className="px-3 py-2 font-mono text-xs">{r.model}</td>
                     <td className="px-3 py-2"><Rate {...s.allPassed} /></td>
                     <td className="px-3 py-2"><Rate {...s.ingredients} /></td>
-                    <td className="px-3 py-2"><Rate {...s.completeness} /></td>
+                    {isLegacyResult(r) ? (
+                      <td colSpan={2} className="px-3 py-2 text-xs text-gray-500">
+                        old check: <Rate {...s.completeness} />
+                      </td>
+                    ) : (
+                      <>
+                        <td className="px-3 py-2"><Rate {...s.faithfulness} /></td>
+                        <td className="px-3 py-2"><Rate {...s.coverage} /></td>
+                      </>
+                    )}
                     <td className="px-3 py-2"><Rate {...s.division} /></td>
                   </tr>
                 )

@@ -82,13 +82,15 @@ export function ExpectedEditor({
         </label>
         <label className="block">
           <span className="mb-1 block text-xs text-gray-600">
-            Steps, separated by a blank line <span className="text-gray-500">({parsed.rawSteps.length})</span>
+            Required steps, separated by a blank line <span className="text-gray-500">({parsed.rawSteps.length})</span>
           </span>
           <textarea value={steps} onChange={(e) => setSteps(e.target.value)} rows={10} className={area} />
         </label>
         <p className="text-xs text-gray-500">
-          Scored ignoring order, case, whitespace and punctuation. How the steps are split here doesn’t matter for
-          completeness; the judge checks the division of the model’s steps.
+          Ingredients must match exactly (any order; case, whitespace and punctuation ignored). For steps, write only
+          what must be there, as in the source text: the output passes if it contains each of them, invents nothing,
+          and may keep extra source text such as tips. How you split them here doesn’t matter; the judge checks the
+          division of the model’s steps.
         </p>
         <div className="flex flex-wrap gap-2">
           <button

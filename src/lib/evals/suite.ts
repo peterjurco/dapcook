@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { buildExtractRecipeRequest, toExtractedRecipe } from '@/lib/ai/extract-recipe'
 import { parseJsonFromText } from '@/lib/ai/json-response'
 import { JUDGE_MODEL, judgeStepDivision } from './judge'
-import { scoreIngredients, scoreStepCompleteness } from './scoring'
+import { scoreIngredients, scoreRequiredSteps, scoreStepFaithfulness } from './scoring'
 import { newId } from './store'
 import type { EvalCase, ExpectedRecipe, ListScore, SampleResult, SuiteResult } from './types'
 
@@ -61,7 +61,7 @@ async function runSample(
   } catch (err) {
     return {
       ...base, output: null, rawText, error: err instanceof Error ? err.message : String(err),
-      ingredients: FAILED, completeness: FAILED, division: { status: 'skipped' }, usage, durationMs: Date.now() - started,
+      ingredients: FAILED, faithfulness: FAILED, coverage: FAILED, division: { status: 'skipped' }, usage, durationMs: Date.now() - started,
     }
   }
 
@@ -69,24 +69,25 @@ async function runSample(
   if (!parsed.ok) {
     return {
       ...base, output: null, rawText, stopReason, error: parsed.error,
-      ingredients: FAILED, completeness: FAILED, division: { status: 'skipped' }, usage, durationMs: Date.now() - started,
+      ingredients: FAILED, faithfulness: FAILED, coverage: FAILED, division: { status: 'skipped' }, usage, durationMs: Date.now() - started,
     }
   }
   // The same clean-up production applies; "nothing found" scores as empty lists.
   const output = toExtractedRecipe(parsed.value) ?? { rawIngredients: [], rawSteps: [] }
   const ingredients = scoreIngredients(expected.rawIngredients, output.rawIngredients)
-  const completeness = scoreStepCompleteness(expected.rawSteps, output.rawSteps)
+  const faithfulness = scoreStepFaithfulness(source, output.rawSteps)
+  const coverage = scoreRequiredSteps(expected.rawSteps, output.rawSteps)
 
   // Division is only meaningful when the steps hold the right content.
   let division: SampleResult['division'] = { status: 'skipped' }
-  if (completeness.pass) {
+  if (faithfulness.pass && coverage.pass) {
     const { usage: judgeUsage, ...verdict } = await judgeStepDivision(client, source, output.rawSteps)
     division = verdict
     usage.input_tokens += judgeUsage?.input_tokens ?? 0
     usage.output_tokens += judgeUsage?.output_tokens ?? 0
   }
 
-  return { ...base, output, rawText, stopReason, ingredients, completeness, division, usage, durationMs: Date.now() - started }
+  return { ...base, output, rawText, stopReason, ingredients, faithfulness, coverage, division, usage, durationMs: Date.now() - started }
 }
 
 let defaultClient: Anthropic | null = null
@@ -113,6 +114,20 @@ export async function runExtractRecipeSuite(
   }
 }
 
+/** Whether a result was scored with the old word-for-word step comparison. */
+export function isLegacyResult(result: SuiteResult): boolean {
+  return result.samples.some((x) => x.completeness && !x.coverage)
+}
+
+/** Whether a sample's step content passed (faithfulness + coverage, or the old completeness). */
+export function stepsPassed(x: SampleResult): boolean {
+  return x.completeness ? x.completeness.pass : Boolean(x.faithfulness?.pass && x.coverage?.pass)
+}
+
+export function samplePassed(x: SampleResult): boolean {
+  return x.ingredients.pass && stepsPassed(x) && x.division.status === 'pass'
+}
+
 /** Pass rates for a suite result; division counts only judged samples. */
 export function summarize(result: SuiteResult) {
   const s = result.samples
@@ -120,9 +135,11 @@ export function summarize(result: SuiteResult) {
   const judged = s.filter((x) => x.division.status === 'pass' || x.division.status === 'fail')
   return {
     ingredients: rate(s.filter((x) => x.ingredients.pass).length, s.length),
-    completeness: rate(s.filter((x) => x.completeness.pass).length, s.length),
+    faithfulness: rate(s.filter((x) => x.faithfulness?.pass).length, s.filter((x) => x.faithfulness).length),
+    coverage: rate(s.filter((x) => x.coverage?.pass).length, s.filter((x) => x.coverage).length),
+    completeness: rate(s.filter((x) => x.completeness?.pass).length, s.filter((x) => x.completeness).length),
     division: rate(judged.filter((x) => x.division.status === 'pass').length, judged.length),
-    allPassed: rate(s.filter((x) => x.ingredients.pass && x.completeness.pass && x.division.status === 'pass').length, s.length),
+    allPassed: rate(s.filter(samplePassed).length, s.length),
     errors: s.filter((x) => x.error || x.division.status === 'error').length,
   }
 }
