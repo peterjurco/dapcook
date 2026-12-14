@@ -29,9 +29,12 @@ After finishing any implementation, push so the deployment picks it up.
   Change dependencies with `npm install <pkg>` / `npm uninstall <pkg>`, never by hand-editing `package.json` alone.
 - **Dependabot** (`.github/dependabot.yml`) opens grouped minor/patch PRs every Monday against `main`. Merge them
   when CI (`.github/workflows/ci.yml`) and the Vercel preview are green.
-- **Major upgrades** are big features: branch, test on staging, then merge the branch into `main`. The ESLint, TypeScript, Tailwind
-  and `@types/node` majors are ignored in `dependabot.yml` until someone plans them — remove an ignore once it's done.
-- Run `npm audit` before releases. A fix that needs a major bump follows the rule above, not `npm audit fix --force`.
+- **Major upgrades of core frameworks and toolchain** — React, Next.js, TypeScript, Tailwind, ESLint, Node/`@types/node` — are
+  big features: branch, test on staging, then merge the branch into `main`. The ESLint, TypeScript, Tailwind and `@types/node`
+  majors are ignored in `dependabot.yml` until someone plans them — remove an ignore once it's done.
+- **Other major upgrades** (libraries, SDKs, test tooling) don't need staging: merge them into `main` like minor/patch PRs once
+  the release notes are read, any needed code changes are on the PR, and CI and the Vercel preview are green.
+- Run `npm audit` before releases. A fix that needs a major bump follows the rules above, not `npm audit fix --force`.
 
 ## Database migrations
 
