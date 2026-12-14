@@ -2,13 +2,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  captureException: vi.fn(),
+  captureExceptionImmediate: vi.fn(),
   PostHog: vi.fn(),
 }))
 
 vi.mock('posthog-node', () => ({
-  PostHog: mocks.PostHog.mockImplementation(function (this: { captureException: typeof mocks.captureException }) {
-    this.captureException = mocks.captureException
+  PostHog: mocks.PostHog.mockImplementation(function (this: { captureExceptionImmediate: typeof mocks.captureExceptionImmediate }) {
+    this.captureExceptionImmediate = mocks.captureExceptionImmediate
   }),
 }))
 
@@ -18,7 +18,7 @@ describe('captureServerException', () => {
   beforeEach(() => {
     vi.resetModules()
     mocks.PostHog.mockClear()
-    mocks.captureException.mockClear()
+    mocks.captureExceptionImmediate.mockClear()
   })
 
   afterEach(() => {
@@ -32,7 +32,7 @@ describe('captureServerException', () => {
     await captureServerException(new Error('boom'))
 
     expect(mocks.PostHog).not.toHaveBeenCalled()
-    expect(mocks.captureException).not.toHaveBeenCalled()
+    expect(mocks.captureExceptionImmediate).not.toHaveBeenCalled()
   })
 
   it('forwards the error and properties to the PostHog client', async () => {
@@ -42,7 +42,7 @@ describe('captureServerException', () => {
 
     await captureServerException(error, { routePath: '/api/recipes' })
 
-    expect(mocks.captureException).toHaveBeenCalledWith(error, undefined, { routePath: '/api/recipes' })
+    expect(mocks.captureExceptionImmediate).toHaveBeenCalledWith(error, { properties: { routePath: '/api/recipes' } })
   })
 
   it('reuses the same client instance across calls', async () => {

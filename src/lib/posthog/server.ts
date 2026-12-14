@@ -26,5 +26,7 @@ export async function captureServerException(
   const posthog = getClient()
   if (!posthog) return
 
-  await posthog.captureException(error, undefined, properties)
+  // The Immediate variant waits for the upload, so the event isn't lost when the
+  // serverless function exits right after responding.
+  await posthog.captureExceptionImmediate(error, { properties })
 }
