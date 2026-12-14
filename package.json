@@ -19,7 +19,7 @@
     "check:recipe-pages": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-recipe-pages.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
+    "@anthropic-ai/sdk": "^1.20.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -32,11 +32,11 @@
     "clsx": "^2.1.1",
     "entities": "^9.0.0",
     "linkedom": "0.16.11",
-    "lucide-react": "^1.87.0",
+    "lucide-react": "^1.90.0",
     "next": "^16.5.1",
-    "next-intl": "^4.16.3",
+    "next-intl": "^4.17.2",
     "nextjs-toploader": "^3.9.17",
-    "posthog-js": "^1.457.6",
+    "posthog-js": "^1.458.8",
     "posthog-node": "^5.52.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
