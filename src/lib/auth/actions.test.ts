@@ -29,7 +29,7 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }))
 
-import { createHousehold, joinHousehold } from './actions'
+import { acceptInvite, createHousehold, joinHousehold } from './actions'
 
 const token = 'b'.repeat(32)
 
@@ -71,5 +71,16 @@ describe('joinHousehold', () => {
   it('rejects input that is not an invite without looking anything up', async () => {
     expect(await joinHousehold('not a link')).toEqual({ error: 'invalidInviteCode' })
     expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('acceptInvite', () => {
+  it('joins the household behind the token', async () => {
+    await expect(acceptInvite(token)).rejects.toThrow('REDIRECT:/recipes?ob=1&obm=join')
+  })
+
+  it('sends a dead invite to the invalid-invite page', async () => {
+    mocks.rpc.mockResolvedValue({ data: [], error: null })
+    await expect(acceptInvite(token)).rejects.toThrow('REDIRECT:/join-invalid')
   })
 })

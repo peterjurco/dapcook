@@ -167,3 +167,10 @@ export async function joinHousehold(invite: string) {
 
   redirect('/recipes?ob=1&obm=join')
 }
+
+/** Form action of the invite page for a user who is already signed in. */
+export async function acceptInvite(token: string) {
+  // joinHousehold redirects on success; reaching the next line means it failed.
+  await joinHousehold(token)
+  redirect('/join-invalid')
+}

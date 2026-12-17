@@ -44,10 +44,18 @@ export async function GET(request: NextRequest) {
       .eq('id', profile.household_id)
   }
 
-  if (!profile?.household_id) {
-    // Pending invite stored in a cookie before OAuth, to survive the round-trip.
-    const pendingToken = request.cookies.get('pending_invite_token')?.value
+  // Pending invite stored in a cookie before OAuth, to survive the round-trip.
+  const pendingToken = request.cookies.get('pending_invite_token')?.value
 
+  if (profile?.household_id && pendingToken) {
+    // Already in a household: the invite page, now signed in, asks whether to
+    // switch instead of silently dropping the invite.
+    const response = NextResponse.redirect(`${origin}/join/${encodeURIComponent(pendingToken)}`)
+    response.cookies.delete('pending_invite_token')
+    return response
+  }
+
+  if (!profile?.household_id) {
     if (pendingToken) {
       const { data: householdRows } = await supabase.rpc('get_household_by_invite_token', {
         token: pendingToken,
