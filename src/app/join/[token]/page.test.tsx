@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import JoinPage, { generateMetadata } from './page'
 import { mockTranslate } from '@/test/mockMessages'
@@ -7,21 +7,44 @@ vi.mock('next-intl/server', () => ({
   getLocale: async () => 'en',
   getTranslations: async (arg: string | { namespace: string }) => {
     const namespace = typeof arg === 'string' ? arg : arg.namespace
-    return (key: string) => mockTranslate(namespace, key)
+    return (key: string, values?: Record<string, string>) => mockTranslate(namespace, key, values)
   },
 }))
 
 vi.mock('@/lib/auth/actions', () => ({
   signInWithGoogleForJoin: vi.fn(),
+  acceptInvite: vi.fn(),
+}))
+
+vi.mock('next/navigation', () => ({
+  redirect: vi.fn((url: string) => { throw new Error(`REDIRECT:${url}`) }),
+}))
+
+vi.mock('next/link', () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }))
 
 const rpcMock = vi.fn()
+const profileMock = vi.fn()
+const currentHouseholdName = vi.fn()
+
+vi.mock('@/lib/auth/current-user', () => ({
+  getCurrentProfile: () => profileMock(),
+}))
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: () => ({
     rpc: (...args: unknown[]) => rpcMock(...args),
+    from: () => ({
+      select: () => ({ eq: () => ({ single: async () => ({ data: { name: currentHouseholdName() } }) }) }),
+    }),
   }),
 }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  profileMock.mockResolvedValue(null)
+})
 
 describe('JoinPage', () => {
   it('shows the household name and a sign-in button when the invite is valid', async () => {
@@ -55,5 +78,34 @@ describe('JoinPage', () => {
 
     expect(screen.getByText(/invite link is invalid or has expired/i)).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('lets a signed-in user without a household accept without signing in again', async () => {
+    rpcMock.mockResolvedValueOnce({ data: [{ id: 'hh-1', name: 'The Jurcos', members: [] }] })
+    profileMock.mockResolvedValue({ id: 'u-1', household_id: null })
+
+    render(await JoinPage({ params: Promise.resolve({ token: 'token-1' }) }))
+
+    expect(screen.getByRole('button', { name: 'Accept invite' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /sign in with google/i })).not.toBeInTheDocument()
+  })
+
+  it('asks a member of another household whether to switch', async () => {
+    rpcMock.mockResolvedValueOnce({ data: [{ id: 'hh-1', name: 'The Jurcos', members: [] }] })
+    profileMock.mockResolvedValue({ id: 'u-1', household_id: 'hh-2' })
+    currentHouseholdName.mockReturnValue('Mom & Dad')
+
+    render(await JoinPage({ params: Promise.resolve({ token: 'token-1' }) }))
+
+    expect(screen.getByText(/currently in the household Mom & Dad/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch to The Jurcos' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Stay in Mom & Dad' })).toHaveAttribute('href', '/recipes')
+  })
+
+  it('sends a member of the invited household straight into the app', async () => {
+    rpcMock.mockResolvedValueOnce({ data: [{ id: 'hh-1', name: 'The Jurcos', members: [] }] })
+    profileMock.mockResolvedValue({ id: 'u-1', household_id: 'hh-1' })
+
+    await expect(JoinPage({ params: Promise.resolve({ token: 'token-1' }) })).rejects.toThrow('REDIRECT:/recipes')
   })
 })

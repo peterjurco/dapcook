@@ -90,4 +90,13 @@ describe('GET /auth/callback', () => {
     expect(res.cookies.get('pending_invite_token')?.value).toBe('')
     expect(profileUpdate).not.toHaveBeenCalled()
   })
+
+  it('sends a member of another household back to the invite page instead of dropping the invite', async () => {
+    useSupabase(makeSupabase('h-1', [{ id: 'hh-2', name: 'Parents' }]))
+    const res = await callback({ cookie: 'pending_invite_token=tok' })
+    expect(res.headers.get('location')).toBe('https://dapcook.vercel.app/join/tok')
+    expect(res.cookies.get('pending_invite_token')?.value).toBe('')
+    expect(profileUpdate).not.toHaveBeenCalledWith({ household_id: 'hh-2' })
+  })
 })
+

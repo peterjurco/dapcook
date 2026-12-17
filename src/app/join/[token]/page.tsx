@@ -1,5 +1,9 @@
 import type { Metadata } from 'next'
-import { signInWithGoogleForJoin } from '@/lib/auth/actions'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { acceptInvite, signInWithGoogleForJoin } from '@/lib/auth/actions'
+import { getCurrentProfile } from '@/lib/auth/current-user'
+import { createClient } from '@/lib/supabase/server'
 import { getInviteDetails } from '@/lib/households/invite-details'
 import { inviteMetadata } from '@/lib/og/metadata'
 import { getTranslations } from 'next-intl/server'
@@ -14,7 +18,24 @@ export default async function JoinPage(props: { params: Promise<{ token: string 
   const { token } = params
   const t = await getTranslations('auth')
 
-  const household = await getInviteDetails(token)
+  const [household, profile] = await Promise.all([getInviteDetails(token), getCurrentProfile()])
+
+  // Signed in already: accept without another Google round-trip, and never
+  // move someone out of their household without asking.
+  if (household && profile?.household_id && profile.household_id === household.id) redirect('/recipes')
+
+  let currentHouseholdName: string | null = null
+  if (household && profile?.household_id) {
+    const { data } = await (await createClient())
+      .from('households')
+      .select('name')
+      .eq('id', profile.household_id)
+      .single()
+    currentHouseholdName = data?.name ?? ''
+  }
+
+  const buttonClass =
+    'w-full flex items-center justify-center gap-3 px-4 py-3 border border-gray-300 rounded-lg bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors'
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -61,17 +82,34 @@ export default async function JoinPage(props: { params: Promise<{ token: string 
           )}
         </div>
 
-        {household ? (
-          <form action={signInWithGoogleForJoin.bind(null, token)}>
-            <button
-              type="submit"
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-gray-300 rounded-lg bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-            >
-              {t('join.signInAccept')}
+        {!household ? (
+          <p className="text-sm text-red-600">{t('join.expiredError')}</p>
+        ) : currentHouseholdName !== null ? (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">
+              {t('join.switchBody', { current: currentHouseholdName })}
+            </p>
+            <form action={acceptInvite.bind(null, token)}>
+              <button type="submit" className={buttonClass}>
+                {t('join.switchAccept', { target: household.name })}
+              </button>
+            </form>
+            <Link href="/recipes" className="block text-sm text-gray-700 underline">
+              {t('join.stay', { current: currentHouseholdName })}
+            </Link>
+          </div>
+        ) : profile ? (
+          <form action={acceptInvite.bind(null, token)}>
+            <button type="submit" className={buttonClass}>
+              {t('join.accept')}
             </button>
           </form>
         ) : (
-          <p className="text-sm text-red-600">{t('join.expiredError')}</p>
+          <form action={signInWithGoogleForJoin.bind(null, token)}>
+            <button type="submit" className={buttonClass}>
+              {t('join.signInAccept')}
+            </button>
+          </form>
         )}
       </div>
     </div>
