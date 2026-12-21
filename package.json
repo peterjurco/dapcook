@@ -31,7 +31,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "entities": "^9.0.0",
-    "linkedom": "0.16.11",
+    "linkedom": "0.18.15",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
     "next-intl": "^4.17.4",
@@ -65,5 +65,8 @@
     "typescript": "^5",
     "use-intl": "^4.16.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }

@@ -35,6 +35,11 @@ After finishing any implementation, push so the deployment picks it up.
 - **Other major upgrades** (libraries, SDKs, test tooling) don't need staging: merge them into `main` like minor/patch PRs once
   the release notes are read, any needed code changes are on the PR, and CI and the Vercel preview are green.
 - Run `npm audit` before releases. A fix that needs a major bump follows the rules above, not `npm audit fix --force`.
+- `overrides` in `package.json` forces `css-what@^8.1.0` (GHSA-4x64-245j-54h4 and two stack-exhaustion advisories), because
+  `cheerio-select@2.1.0`, the latest, still asks for `css-what@^6`. Drop the override once cheerio ships a fixed chain.
+- Server-side DOM packages (linkedom, cheerio and their css-select/css-what/domhandler deps) must stay **bundled**, never
+  in `serverExternalPackages`: several are ESM-only, and Vercel's runtime can't `require()` ESM from `node_modules`.
+  `src/lib/scraper/readability.test.ts` checks this.
 
 ## Database migrations
 

@@ -75,9 +75,10 @@ export function htmlToText(html: string): string {
 
 // Uses linkedom instead of jsdom: Vercel's Node.js function runtime unconditionally
 // passes --no-experimental-require-module, disabling require() of ES modules
-// regardless of the selected Node.js version. jsdom (v26+) requires the ESM-only
-// @exodus/bytes package from several of its own core files, which crashes there.
-// linkedom is pinned to an exact pre-ESM version — see package.json.
+// regardless of the selected Node.js version. jsdom is on Next's built-in
+// serverExternalPackages list, so it loads from node_modules at runtime, and its
+// require() of the ESM-only @exodus/bytes crashes there. linkedom is bundled into the
+// route chunk instead, so its ESM-only deps are fine — readability.test.ts guards that.
 export function extractArticleContent(html: string, url: string): ArticleContent | null {
   let article: ReturnType<Readability['parse']>
   try {
