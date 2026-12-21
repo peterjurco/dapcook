@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { collapseWhitespace, extractArticleContent, htmlToText } from './readability'
+
+const require = createRequire(import.meta.url)
 
 const URL = 'https://example.com/grandmas-apple-pie'
 
@@ -137,37 +141,38 @@ describe('collapseWhitespace', () => {
 })
 
 describe('extractArticleContent dependencies — Vercel compatibility', () => {
-  // Vercel's Node.js serverless function runtime unconditionally passes
-  // --no-experimental-require-module, disabling require() of ES modules
-  // regardless of the selected Node.js version (confirmed via Vercel community
-  // reports; this is NOT fixed by bumping engines.node). jsdom (v26+) fails this
-  // because it requires the ESM-only @exodus/bytes package from several of its
-  // own core files. This test reproduces that exact restriction locally and
-  // would have caught that regression — and would catch it again if a future
-  // dependency bump (linkedom or otherwise) reintroduces a synchronous require()
-  // of an ES module anywhere in this module's dependency chain.
-  it('requires cleanly with Node ESM-require support disabled', () => {
-    const script = `
-      const { parseHTML } = require('linkedom');
-      const { Readability } = require('@mozilla/readability');
-      const { document } = parseHTML(
-        '<html><body><article><h1>Test</h1><p>' +
-        'This is a long enough paragraph of article text for Readability to ' +
-        'recognize it as real content worth extracting, rather than discarding it.' +
-        '</p></article></body></html>'
-      );
-      const article = new Readability(document).parse();
-      if (!article || !article.textContent.includes('Readability')) {
-        throw new Error('extraction did not produce expected content');
-      }
-      console.log('OK');
-    `
+  // Vercel's Node.js function runtime passes --no-experimental-require-module, so a
+  // package that is loaded from node_modules at runtime (a "server external") crashes
+  // if anything in its chain is ESM-only and reached through require(). That is what
+  // broke jsdom: it is on Next's built-in serverExternalPackages list. linkedom and
+  // cheerio — and their ESM-only css-select / css-what / domhandler deps — are safe
+  // because Next bundles them into the route chunk instead. Keep it that way.
+  const DOM_PACKAGES = [
+    'linkedom',
+    'cheerio',
+    'cheerio-select',
+    'css-select',
+    'css-what',
+    'domhandler',
+    'domutils',
+    'htmlparser2',
+    '@mozilla/readability',
+  ]
 
-    const result = execFileSync(process.execPath, ['--no-require-module', '-e', script], {
-      encoding: 'utf-8',
-      cwd: process.cwd(),
-    })
+  it("none of the scraper's DOM packages is on Next's default server-externals list", () => {
+    const listPath = path.join(path.dirname(require.resolve('next/package.json')), 'dist/lib/server-external-packages.jsonc')
+    // JSONC with comments and a trailing comma: pull out the quoted entries.
+    const defaults = readFileSync(listPath, 'utf-8')
+      .split('\n')
+      .map((line) => line.trim().match(/^"([^"]+)",?$/)?.[1])
+      .filter((p): p is string => Boolean(p))
+    expect(defaults).toContain('jsdom') // sanity check that the list was parsed
+    expect(defaults.filter((p) => DOM_PACKAGES.includes(p))).toEqual([])
+  })
 
-    expect(result.trim()).toBe('OK')
+  it('next.config does not externalize them either', () => {
+    const config = readFileSync(path.join(process.cwd(), 'next.config.mjs'), 'utf-8')
+    const externals = config.match(/serverExternalPackages\s*:\s*\[([^\]]*)\]/)?.[1] ?? ''
+    expect(DOM_PACKAGES.filter((p) => externals.includes(`'${p}'`) || externals.includes(`"${p}"`))).toEqual([])
   })
 })
