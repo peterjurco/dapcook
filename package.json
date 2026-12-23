@@ -27,7 +27,6 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
     "canvas-confetti": "^1.9.4",
-    "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "entities": "^9.0.0",
@@ -67,6 +66,6 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "css-what": "^8.1.0"
+    "htmlparser2": "^12.0.0"
   }
 }

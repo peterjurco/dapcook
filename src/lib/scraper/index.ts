@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio'
+import { collectJsonLd, loadDocument, pageLanguage } from './dom'
 import { parseJsonLd } from './jsonld'
 import { parseMetaFallback } from './meta'
 import { extractArticleContent } from './readability'
@@ -51,31 +51,23 @@ export async function fetchPageHtml(url: string): Promise<string> {
   return response.text()
 }
 
-/** Collects the contents of every JSON-LD script tag on the page. */
-export function collectJsonLd($: cheerio.CheerioAPI): string[] {
-  const jsonLdContents: string[] = []
-  $('script[type="application/ld+json"]').each((_, el) => {
-    const content = $(el).html()
-    if (content) jsonLdContents.push(content)
-  })
-  return jsonLdContents
-}
+export { collectJsonLd }
 
 export async function scrapeRecipe(url: string, options: ScrapeOptions = {}): Promise<ScrapeResult> {
   const html = await fetchPageHtml(url)
-  const $ = cheerio.load(html)
+  const document = loadDocument(html)
 
   // Grab page language from <html lang="..."> (BCP-47, e.g. "sk", "en-US")
-  const detectedLanguage = $('html').attr('lang') ?? $('html').attr('xml:lang') ?? undefined
+  const detectedLanguage = pageLanguage(document)
 
-  const jsonLdResult = parseJsonLd(collectJsonLd($), url)
+  const jsonLdResult = parseJsonLd(collectJsonLd(document), url)
   if (jsonLdResult && !jsonLdResult.partial) {
     return { raw: jsonLdResult, detectedLanguage }
   }
 
   // JSON-LD missing or incomplete — try extracting from the page's article content via AI
   // before falling back to bare meta tags.
-  const base = jsonLdResult ?? parseMetaFallback($, url)
+  const base = jsonLdResult ?? parseMetaFallback(document, url)
 
   if (process.env.RECIPE_IMPORT_USE_AI === 'true') {
     const article = extractArticleContent(html, url)

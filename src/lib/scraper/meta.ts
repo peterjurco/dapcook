@@ -1,21 +1,22 @@
-import type { CheerioAPI } from 'cheerio'
 import type { RecipeDraft } from '@/types/recipe'
+import { elementsWithAttr, getAttr } from './dom'
 
 export function parseMetaFallback(
-  $: CheerioAPI,
+  document: Document,
   sourceUrl: string
 ): Omit<RecipeDraft, 'ingredients' | 'steps'> & { rawIngredients: string[]; rawSteps: string[] } {
+  const metaContent = (attr: string, value: string) => getAttr(elementsWithAttr(document, 'meta', attr, value)[0], 'content')
   const og = (name: string) =>
-    $(`meta[property="og:${name}"]`).attr('content') ??
-    $(`meta[name="og:${name}"]`).attr('content') ??
+    metaContent('property', `og:${name}`) ??
+    metaContent('name', `og:${name}`) ??
     null
 
   const title =
     og('title') ??
-    $('title').first().text().trim() ??
+    (document.querySelector('title')?.textContent ?? '').trim() ??
     'Untitled Recipe'
 
-  const description = og('description') ?? $('meta[name="description"]').attr('content') ?? ''
+  const description = og('description') ?? metaContent('name', 'description') ?? ''
   const image_url = og('image') ?? null
 
   return {
