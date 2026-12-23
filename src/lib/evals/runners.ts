@@ -1,9 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages'
-import * as cheerio from 'cheerio'
 import { buildExtractRecipeRequest, MAX_ARTICLE_CHARS } from '@/lib/ai/extract-recipe'
 import { parseJsonFromText } from '@/lib/ai/json-response'
-import { collectJsonLd, fetchPageHtml } from '@/lib/scraper'
+import { fetchPageHtml } from '@/lib/scraper'
+import { collectJsonLd, getAttr, loadDocument } from '@/lib/scraper/dom'
 import { parseJsonLd } from '@/lib/scraper/jsonld'
 import { extractArticleContent } from '@/lib/scraper/readability'
 import { detectInputProblem } from './coverage'
@@ -51,8 +51,8 @@ const extractRecipe: PromptRunner = {
     const url = parseUrl(source.url)
     const html = await fetchPageHtml(url)
     await savePageHtml(url, html)
-    const $ = cheerio.load(html)
-    const jsonLd = parseJsonLd(collectJsonLd($), url)
+    const document = loadDocument(html)
+    const jsonLd = parseJsonLd(collectJsonLd(document), url)
     const article = extractArticleContent(html, url)
     if (!article) {
       throw new Error(
@@ -70,7 +70,7 @@ const extractRecipe: PromptRunner = {
       inputProblem: detectInputProblem(articleText, jsonLdReference(jsonLd)),
       meta: {
         pageTitle: article.title,
-        detectedLanguage: $('html').attr('lang') ?? null,
+        detectedLanguage: getAttr(document.querySelector('html'), 'lang') ?? null,
         articleChars: article.textContent.length,
         truncated: article.textContent.length > MAX_ARTICLE_CHARS,
         jsonLd: jsonLdStatus,
@@ -87,7 +87,7 @@ const extractRecipe: PromptRunner = {
   async loadReference(source) {
     const url = parseUrl(typeof source.url === 'string' ? source.url : undefined)
     const html = await fetchPageHtml(url)
-    return jsonLdReference(parseJsonLd(collectJsonLd(cheerio.load(html)), url))
+    return jsonLdReference(parseJsonLd(collectJsonLd(loadDocument(html)), url))
   },
 }
 

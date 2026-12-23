@@ -9,9 +9,9 @@
 // ingredients and steps reach the model.
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import * as cheerio from 'cheerio'
 import { MAX_ARTICLE_CHARS } from '../src/lib/ai/article-limits.ts'
 import { coverage, detectInputProblem } from '../src/lib/evals/coverage.ts'
+import { collectJsonLd, loadDocument } from '../src/lib/scraper/dom.ts'
 import { parseJsonLd } from '../src/lib/scraper/jsonld.ts'
 import { extractArticleContent } from '../src/lib/scraper/readability.ts'
 
@@ -26,8 +26,7 @@ async function main() {
   const rows = []
   for (const file of files) {
     const html = await readFile(path.join(dir, file), 'utf8')
-    const $ = cheerio.load(html)
-    const scripts = $('script[type="application/ld+json"]').map((_, el) => $(el).html() ?? '').get()
+    const scripts = collectJsonLd(loadDocument(html))
     const jsonLd = parseJsonLd(scripts, 'https://example.com')
     const full = extractArticleContent(html, file)?.textContent ?? ''
     const text = full.slice(0, MAX_ARTICLE_CHARS)

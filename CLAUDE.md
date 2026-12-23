@@ -35,9 +35,11 @@ After finishing any implementation, push so the deployment picks it up.
 - **Other major upgrades** (libraries, SDKs, test tooling) don't need staging: merge them into `main` like minor/patch PRs once
   the release notes are read, any needed code changes are on the PR, and CI and the Vercel preview are green.
 - Run `npm audit` before releases. A fix that needs a major bump follows the rules above, not `npm audit fix --force`.
-- `overrides` in `package.json` forces `css-what@^8.1.0` (GHSA-4x64-245j-54h4 and two stack-exhaustion advisories), because
-  `cheerio-select@2.1.0`, the latest, still asks for `css-what@^6`. Drop the override once cheerio ships a fixed chain.
-- Server-side DOM packages (linkedom, cheerio and their css-select/css-what/domhandler deps) must stay **bundled**, never
+- `overrides` in `package.json` forces `htmlparser2@^12` under linkedom (domutils/htmlparser2 deep-nesting DoS advisories),
+  because `linkedom@0.18.15`, the latest, still asks for `^10.1.0`. Drop the override once linkedom asks for a fixed range.
+  Scraped pages are parsed only with linkedom (`src/lib/scraper/dom.ts`); cheerio was removed because its parse5 7 /
+  domutils 3 chain can't reach the patched releases.
+- Server-side DOM packages (linkedom and its css-select/css-what/domhandler/htmlparser2 deps) must stay **bundled**, never
   in `serverExternalPackages`: several are ESM-only, and Vercel's runtime can't `require()` ESM from `node_modules`.
   `src/lib/scraper/readability.test.ts` checks this.
 
