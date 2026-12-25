@@ -37,7 +37,11 @@
     "copyAria": "Kopírovať zoznam",
     "copiedAria": "Skopírované!",
     "clearAria": "Vymazať zoznam",
-    "checkFailed": "Zmenu sa nepodarilo uložiť. Skontrolujte pripojenie a skúste to znova."
+    "checkFailed": "Zmenu sa nepodarilo uložiť. Skontrolujte pripojenie a skúste to znova.",
+    "undo": "Späť",
+    "undoChecked": "Odškrtnuté: {name}",
+    "undoDeleted": "Odstránené: {name}",
+    "undoCleared": "Zoznam vymazaný"
   },
   "itemRow": {
     "dragAria": "Presunúť ťahaním",

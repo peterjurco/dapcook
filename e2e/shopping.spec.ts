@@ -133,6 +133,30 @@ test.describe('Shopping list', () => {
     await expect.poll(async () => (await listItems(user.householdId!)).length).toBe(0)
   })
 
+  test('undoes a check-off, a delete and a clear', async ({ page, user }) => {
+    await addShoppingItems(user, [{ name: 'apples' }, { name: 'pears' }])
+    const saved = async () =>
+      (await listItems(user.householdId!)).map(({ name, is_checked }) => `${name}:${is_checked}`)
+    const undo = page.getByRole('button', { name: 'Undo' })
+
+    await page.goto('/shopping')
+    await page.getByRole('checkbox').first().check()
+    await undo.click()
+    await expect(page.getByText('apples', { exact: true })).toBeVisible()
+    await expect.poll(saved).toEqual(['apples:false', 'pears:false'])
+
+    await page.getByRole('button', { name: 'Delete' }).first().click()
+    await undo.click()
+    await expect(page.getByText('apples', { exact: true })).toBeVisible()
+    await expect.poll(saved).toEqual(['apples:false', 'pears:false'])
+
+    await page.getByRole('button', { name: 'Clear list' }).click()
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await undo.click()
+    await expect(page.getByText('2 items')).toBeVisible()
+    await expect.poll(saved).toEqual(['apples:false', 'pears:false'])
+  })
+
   test('groups items under their shopping category', async ({ page, user }) => {
     await addShoppingItems(user, [
       { name: 'carrots', category: 'Veggies & Fruits' },

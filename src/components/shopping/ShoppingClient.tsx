@@ -1,10 +1,10 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { formatQtyUnit } from '@/lib/shopping/format-quantity'
 import { usePostHog } from 'posthog-js/react'
-import { Copy, Check, Trash2, Plus } from 'lucide-react'
+import { Copy, Check, Trash2, Plus, Undo2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import {
@@ -32,6 +32,34 @@ interface Props {
   initialItems: ShoppingItem[]
   initialCategories: ShoppingCategory[]
   initialRecipeNames: Record<string, string>
+}
+
+/** How long the undo bar stays after the last undoable action. */
+const UNDO_TIMEOUT_MS = 8000
+
+type UndoAction =
+  | { type: 'check' | 'delete'; item: ShoppingItem }
+  | { type: 'clear'; items: ShoppingItem[]; generatedWeeks: string[] }
+
+/** Groups items by category, in the household's category order; uncategorized items go last. */
+function sortItems(items: ShoppingItem[], categories: ShoppingCategory[]): ShoppingItem[] {
+  const catOrder = new Map(categories.map((c, i) => [c.name, i]))
+  const rank = (item: ShoppingItem) => (item.category ? (catOrder.get(item.category) ?? 999) : 999)
+  return [...items].sort((a, b) => rank(a) - rank(b) || a.sort_order - b.sort_order)
+}
+
+/** Whether the server accepted the request; being offline counts as a failure. */
+async function send(url: string, method: string, body?: unknown): Promise<boolean> {
+  try {
+    const res = await fetch(url, body === undefined ? { method } : {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }
 
 interface SortableRowProps {
@@ -69,21 +97,16 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
   const t = useTranslations('shopping')
   const tCommon = useTranslations('common')
   const [list] = useState<ShoppingList | null>(initialList)
-  const [items, setItems] = useState<ShoppingItem[]>(() => {
-    const catOrder = new Map(initialCategories.map((c, i) => [c.name, i]))
-    return [...initialItems].sort((a, b) => {
-      const ai = a.category ? (catOrder.get(a.category) ?? 999) : 999
-      const bi = b.category ? (catOrder.get(b.category) ?? 999) : 999
-      if (ai !== bi) return ai - bi
-      return a.sort_order - b.sort_order
-    })
-  })
+  const [items, setItems] = useState<ShoppingItem[]>(() => sortItems(initialItems, initialCategories))
   const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(() => new Set())
   const [categories] = useState<ShoppingCategory[]>(initialCategories)
   const [recipeNames] = useState<Record<string, string>>(initialRecipeNames)
   const [copied, setCopied] = useState(false)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
-  const [checkFailed, setCheckFailed] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  // Most recent last. Only holds changes the server has saved, so an undo can't overtake them.
+  const [undoStack, setUndoStack] = useState<UndoAction[]>([])
+  const generatedWeeksRef = useRef(initialList?.generated_weeks ?? [])
 
   const posthog = usePostHog()
 
@@ -94,6 +117,12 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
   useEffect(() => {
     posthog.capture('shopping_list_viewed')
   }, [posthog])
+
+  useEffect(() => {
+    if (undoStack.length === 0) return
+    const timer = setTimeout(() => setUndoStack([]), UNDO_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [undoStack])
 
   useEffect(() => {
     if (!list) return
@@ -123,13 +152,7 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
             const newItem = payload.new as ShoppingItem
             setItems((prev) => {
               if (prev.some((item) => item.id === newItem.id)) return prev
-              const catOrder = new Map(categories.map((c, i) => [c.name, i]))
-              return [...prev, newItem].sort((a, b) => {
-                const ai = a.category ? (catOrder.get(a.category) ?? 999) : 999
-                const bi = b.category ? (catOrder.get(b.category) ?? 999) : 999
-                if (ai !== bi) return ai - bi
-                return a.sort_order - b.sort_order
-              })
+              return sortItems([...prev, newItem], categories)
             })
           }
         )
@@ -153,26 +176,60 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
   // check-off animation when it didn't.
   async function handleCheck(id: string, checked: boolean): Promise<boolean> {
     if (checked) trackMilestone(posthog, 'shopping_item_checked')
+    const item = items.find((i) => i.id === id)
     setItems((prev) => prev.map((item) => item.id === id ? { ...item, is_checked: checked } : item))
-    let saved = false
-    try {
-      const res = await fetch(`/api/shopping/items/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_checked: checked }),
-      })
-      saved = res.ok
-    } catch {
-      // Offline — handled below like any other failure
-    }
-    if (saved) {
-      setCheckFailed(false)
+    if (await send(`/api/shopping/items/${id}`, 'PATCH', { is_checked: checked })) {
+      setSaveFailed(false)
+      if (checked && item) pushUndo({ type: 'check', item })
       return true
     }
-    // Undo, so the screen never shows an item as done that the server still lists.
+    // Revert, so the screen never shows an item as done that the server still lists.
     setItems((prev) => prev.map((item) => item.id === id ? { ...item, is_checked: !checked } : item))
-    setCheckFailed(true)
+    setSaveFailed(true)
     return false
+  }
+
+  function pushUndo(action: UndoAction) {
+    setUndoStack((prev) => [...prev, action])
+  }
+
+  /** Puts items back on screen; ones still there (checked off, so hidden) are replaced. */
+  function putBack(restored: ShoppingItem[]) {
+    const ids = new Set(restored.map((i) => i.id))
+    setItems((prev) => sortItems([...prev.filter((i) => !ids.has(i.id)), ...restored], categories))
+  }
+
+  async function handleUndo() {
+    const action = undoStack[undoStack.length - 1]
+    if (!action || !list) return
+    setUndoStack((prev) => prev.filter((a) => a !== action))
+
+    let saved: boolean
+    if (action.type === 'check') {
+      const { id } = action.item
+      const setChecked = (checked: boolean) =>
+        setItems((prev) => sortItems(prev.map((i) => i.id === id ? { ...i, is_checked: checked } : i), categories))
+      setChecked(false)
+      saved = await send(`/api/shopping/items/${id}`, 'PATCH', { is_checked: false })
+      if (!saved) setChecked(true)
+    } else {
+      const restored = action.type === 'clear' ? action.items : [action.item]
+      const generatedWeeks = action.type === 'clear' ? action.generatedWeeks : []
+      putBack(restored)
+      saved = await send(`/api/shopping/list/${list.id}/items`, 'POST', {
+        items: restored,
+        generated_weeks: generatedWeeks,
+      })
+      if (saved) {
+        if (action.type === 'clear') generatedWeeksRef.current = generatedWeeks
+      } else {
+        const ids = new Set(restored.map((i) => i.id))
+        setItems((prev) => prev.filter((i) => !ids.has(i.id)))
+      }
+    }
+    setSaveFailed(!saved)
+    // Offer it again, so a dropped connection doesn't lose the items for good.
+    if (!saved) pushUndo(action)
   }
 
   async function handleUpdate(id: string, changes: Partial<Pick<ShoppingItem, 'name' | 'quantity' | 'unit' | 'category'>>) {
@@ -223,6 +280,7 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
   }
 
   async function handleDelete(id: string) {
+    const item = items.find((i) => i.id === id)
     setItems((prev) => prev.filter((item) => item.id !== id))
     const wasPending = pendingItemIds.has(id)
     if (wasPending) {
@@ -231,8 +289,11 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
         next.delete(id)
         return next
       })
-    } else {
-      await fetch(`/api/shopping/items/${id}`, { method: 'DELETE' })
+    } else if (item) {
+      const saved = await send(`/api/shopping/items/${id}`, 'DELETE')
+      setSaveFailed(!saved)
+      if (saved) pushUndo({ type: 'delete', item })
+      else putBack([item])
     }
   }
 
@@ -352,10 +413,19 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
     setShowClearConfirm(false)
     const snapshot = items
     setItems([])
-    const res = await fetch(`/api/shopping/list/${list!.id}/items`, { method: 'DELETE' })
-    if (!res.ok) {
-      setItems(snapshot)
+    const saved = await send(`/api/shopping/list/${list!.id}/items`, 'DELETE')
+    setSaveFailed(!saved)
+    if (!saved) {
+      putBack(snapshot)
+      return
     }
+    pushUndo({
+      type: 'clear',
+      // Rows still being typed were never saved, so there is nothing to restore.
+      items: snapshot.filter((i) => !pendingItemIds.has(i.id)),
+      generatedWeeks: generatedWeeksRef.current,
+    })
+    generatedWeeksRef.current = []
   }
 
   async function copyToClipboard() {
@@ -375,6 +445,11 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
+
+  const lastAction = undoStack[undoStack.length - 1]
+  const undoLabel = lastAction && (lastAction.type === 'clear'
+    ? t('client.undoCleared')
+    : t(lastAction.type === 'check' ? 'client.undoChecked' : 'client.undoDeleted', { name: lastAction.item.name }))
 
   return (
     <div className="max-w-xl mx-auto px-0 sm:px-6 pt-6 pb-10 overflow-x-hidden">
@@ -412,7 +487,7 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
       <p className="text-xs text-gray-500 mb-4 px-4 sm:px-0">
         {t('client.itemCount', { count: visibleItems.length })}
       </p>
-      {checkFailed && (
+      {saveFailed && (
         <p role="alert" className="mx-4 sm:mx-0 mb-3 px-3 py-2 text-sm text-red-700 bg-red-50 rounded-lg">
           {t('client.checkFailed')}
         </p>
@@ -484,6 +559,23 @@ export function ShoppingClient({ initialList, initialItems, initialCategories, i
             {t('client.addItem')}
           </button>
           </>
+        )}
+      </div>
+
+      {/* Always mounted, so screen readers announce the text when it appears. Sits above the mobile tab bar. */}
+      <div role="status" className="fixed inset-x-0 bottom-20 md:bottom-6 z-40 flex justify-center px-4 pointer-events-none">
+        {undoLabel && (
+          <div className="pointer-events-auto flex items-center gap-3 max-w-sm min-w-0 pl-4 pr-2 py-2 bg-gray-900 text-white text-sm rounded-lg shadow-lg">
+            <span className="truncate">{undoLabel}</span>
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="flex items-center gap-1.5 flex-shrink-0 px-2 py-1 font-medium rounded-md hover:bg-gray-700 transition-colors"
+            >
+              <Undo2 size={15} />
+              {t('client.undo')}
+            </button>
+          </div>
         )}
       </div>
 
