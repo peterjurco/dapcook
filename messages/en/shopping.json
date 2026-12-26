@@ -37,7 +37,11 @@
     "copyAria": "Copy list",
     "copiedAria": "Copied!",
     "clearAria": "Clear list",
-    "checkFailed": "Couldn't save the change. Check your connection and try again."
+    "checkFailed": "Couldn't save the change. Check your connection and try again.",
+    "undo": "Undo",
+    "undoChecked": "“{name}” checked off",
+    "undoDeleted": "“{name}” deleted",
+    "undoCleared": "List cleared"
   },
   "itemRow": {
     "dragAria": "Drag to reorder",
