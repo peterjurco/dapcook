@@ -339,6 +339,96 @@ describe('ShoppingClient', () => {
     })
   })
 
+  describe('undo', () => {
+    const bread: ShoppingItem = { ...mockItem, id: 'item-2', name: 'Bread', sort_order: 1 }
+    const list: ShoppingList = { ...mockList, generated_weeks: ['2026-06-08'] }
+    const undoButton = () => screen.findByRole('button', { name: 'Undo' }, { timeout: 1500 })
+    const rowNames = () => screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))
+    const restoreBody = () => {
+      const call = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).endsWith('/list-1/items') && init?.method === 'POST')
+      return JSON.parse(call![1]!.body as string)
+    }
+
+    function renderList() {
+      render(<ShoppingClient {...defaultProps} initialList={list} initialItems={[mockItem, bread]} />)
+    }
+
+    it('brings back a checked-off item', async () => {
+      renderList()
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Milk' }))
+      fireEvent.click(await undoButton())
+
+      expect(rowNames()).toEqual(['Milk', 'Bread'])
+      expect(screen.getByRole('checkbox', { name: 'Milk' })).not.toBeChecked()
+      expect(vi.mocked(fetch)).toHaveBeenLastCalledWith('/api/shopping/items/item-1', expect.objectContaining({
+        method: 'PATCH', body: JSON.stringify({ is_checked: false }),
+      }))
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull())
+    })
+
+    it('brings back deleted items one by one, latest first', async () => {
+      renderList()
+      fireEvent.click(screen.getAllByTitle('Delete')[0])
+      expect(await screen.findByText('“Milk” deleted')).toBeTruthy()
+      fireEvent.click(screen.getByTitle('Delete'))
+      expect(await screen.findByText('“Bread” deleted')).toBeTruthy()
+
+      fireEvent.click(await undoButton())
+      expect(rowNames()).toEqual(['Bread'])
+      expect(restoreBody()).toEqual({ items: [bread], generated_weeks: [] })
+
+      fireEvent.click(await undoButton())
+      expect(rowNames()).toEqual(['Milk', 'Bread'])
+      await act(async () => {})
+    })
+
+    it('brings back a cleared list along with its generated weeks', async () => {
+      renderList()
+      fireEvent.click(screen.getByRole('button', { name: 'Clear list' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+      fireEvent.click(await undoButton())
+
+      expect(rowNames()).toEqual(['Milk', 'Bread'])
+      expect(restoreBody()).toEqual({ items: [mockItem, bread], generated_weeks: ['2026-06-08'] })
+      await act(async () => {})
+    })
+
+    it('offers the undo again when it could not be saved', async () => {
+      renderList()
+      fireEvent.click(screen.getAllByTitle('Delete')[0])
+      const button = await undoButton()
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      fireEvent.click(button)
+
+      expect(await screen.findByRole('alert')).toBeTruthy()
+      expect(rowNames()).toEqual(['Bread'])
+      expect(await undoButton()).toBeTruthy()
+    })
+
+    it('keeps the item and offers no undo when the delete itself fails', async () => {
+      vi.mocked(fetch).mockResolvedValue({ ok: false } as Response)
+      renderList()
+      fireEvent.click(screen.getAllByTitle('Delete')[0])
+
+      expect(await screen.findByRole('alert')).toBeTruthy()
+      expect(rowNames()).toEqual(['Milk', 'Bread'])
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    it('goes away after a few seconds', async () => {
+      vi.useFakeTimers()
+      try {
+        renderList()
+        await act(async () => { fireEvent.click(screen.getAllByTitle('Delete')[0]) })
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+        await act(async () => { vi.advanceTimersByTime(8000) })
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   describe('adding an item below another', () => {
     function mockCreate() {
       vi.mocked(fetch).mockImplementation((url, init) =>
