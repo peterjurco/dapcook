@@ -1,7 +1,7 @@
 # End-to-end tests
 
 Playwright clicks through the real app the way a person would, and checks both what the page shows and what ended up
-in the database. 130 tests, each run in two browser engines (260 runs).
+in the database. 132 tests, each run in two browser engines (264 runs).
 
 - [What is tested](#what-is-tested)
 - [How it works](#how-it-works)
@@ -21,6 +21,7 @@ in the database. 130 tests, each run in two browser engines (260 runs).
 - **Invites and tours** (`join-and-tours.spec.ts`, 5 tests) — invite pages (the household is named; a dead link reveals nothing, signed in or out), a member who joins sees the household's recipes, the planning tour shown once
 - **Security** (`access.spec.ts`, 7 tests) — another household's recipes, meals and shopping items can't be read or changed through the API, nor attached to your own plan; signed-out API calls get only a redirect to sign-in; only the admin sees the admin page
 - **Signed out** (`auth.spec.ts`, 6 tests) — the sign-in page renders; signed-out visitors are sent to it from the main pages; onboarding is reachable
+- **Page titles** (`titles.spec.ts`, 2 tests) — the browser tab names the page you're on; the recipe list's title follows the filters, also after going back
 - **Accessibility** (`a11y.spec.ts`, 11 + 1 phone tests) — an [axe](https://github.com/dequelabs/axe-core) scan (WCAG 2.1 A and AA) of every main page filled with real content — sign-in, recipe list, recipe, form, import, shared recipe, planner (desktop and phone), shopping list, list from the plan, settings, onboarding. It catches missing labels, poor contrast and ARIA misuse; it can't judge keyboard flow or wording
 
 ### AI features

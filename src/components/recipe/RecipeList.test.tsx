@@ -536,6 +536,15 @@ describe('RecipeList URL state', () => {
     expect(sessionStorage.getItem('dapcook:recipe-list-url')).toBe('/recipes?tag=side&time=-15')
   })
 
+  it('names the picked filters in the tab title, but not the default view', async () => {
+    const user = userEvent.setup()
+    render(<RecipeList recipes={timed} taxonomy={grouped} defaultFilter={['main']} />)
+    expect(document.title).toBe('Recipes | dapcook')
+
+    await user.click(screen.getByRole('button', { name: 'side' }))
+    expect(document.title).toBe('main, side · Recipes | dapcook')
+  })
+
   it('resets to the default view when navigated to plain /recipes while already on the list', () => {
     // The bottom-nav "Recipes" tab: same page, so the list stays mounted and
     // only the search params change underneath it.

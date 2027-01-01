@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { getLocale, getTranslations } from 'next-intl/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatRelativeTime } from '@/lib/utils/format'
@@ -32,6 +33,11 @@ function minutesSince(iso: string | null, now: number): number | null {
 /** The time of this request. A server component renders once per request, so reading the clock is safe here. */
 function requestTime(): number {
   return Date.now()
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('nav')
+  return { title: t('admin') }
 }
 
 export default async function AdminPage() {

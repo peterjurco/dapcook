@@ -1,5 +1,11 @@
+import type { Metadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { RecipeForm } from '@/components/recipe/RecipeForm'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('recipes')
+  return { title: t('newPage.heading') }
+}
 
 export default async function NewRecipePage() {
   const t = await getTranslations('recipes')

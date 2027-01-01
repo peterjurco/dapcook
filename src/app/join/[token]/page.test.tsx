@@ -67,7 +67,7 @@ describe('JoinPage', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ token: 'token-1' }) })
 
-    expect(metadata.title).toBe('Join The Jurcos on dapcook')
+    expect(metadata.title).toEqual({ absolute: 'Join The Jurcos on dapcook' })
     expect(metadata.openGraph).toMatchObject({ title: 'Join The Jurcos on dapcook' })
   })
 

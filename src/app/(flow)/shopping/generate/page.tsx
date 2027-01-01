@@ -1,3 +1,5 @@
+import type { Metadata } from 'next'
+import { getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { addDays, parseWeekParam, toDateString } from '@/lib/utils/week'
@@ -8,6 +10,11 @@ import { getCurrentHouseholdId, getHouseholdWeekStartDay } from '@/lib/auth/hous
 
 interface Props {
   searchParams: Promise<{ week?: string }>
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('shopping')
+  return { title: t('generate.heading') }
 }
 
 export default async function ShoppingGeneratePage(props: Props) {

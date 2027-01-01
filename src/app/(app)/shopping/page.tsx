@@ -1,9 +1,16 @@
+import type { Metadata } from 'next'
+import { getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { ShoppingClient } from '@/components/shopping/ShoppingClient'
 import type { ShoppingList, ShoppingItem, ShoppingCategory } from '@/types/database'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { getCurrentHouseholdId } from '@/lib/auth/household'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('nav')
+  return { title: t('shopping') }
+}
 
 export default async function ShoppingPage() {
   const supabase = await createClient()

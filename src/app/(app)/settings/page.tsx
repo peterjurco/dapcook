@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { InviteLink } from '@/components/settings/InviteLink'
@@ -18,6 +19,11 @@ import { isLocale, defaultLocale } from '@/i18n/config'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { inviteUrl } from '@/lib/utils/invite'
 import { getOrigin } from '@/lib/auth/getOrigin'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('nav')
+  return { title: t('settings') }
+}
 
 export default async function SettingsPage() {
   const supabase = await createClient()

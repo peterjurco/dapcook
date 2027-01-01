@@ -4,6 +4,7 @@ import './globals.css'
 import { PostHogProvider } from '@/components/providers/PostHogProvider'
 import { SplashScreen } from '@/components/ui/SplashScreen'
 import { siteUrl } from '@/lib/og/site-url'
+import { TITLE_TEMPLATE } from '@/lib/utils/page-title'
 import NextTopLoader from 'nextjs-toploader'
 
 const fraunces = Fraunces({
@@ -14,7 +15,7 @@ const fraunces = Fraunces({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: 'dapcook',
+  title: { default: 'dapcook', template: TITLE_TEMPLATE },
   description: 'Your shared cookbook & meal planner',
   openGraph: { siteName: 'dapcook', title: 'dapcook', type: 'website' },
   twitter: { card: 'summary_large_image' },

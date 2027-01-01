@@ -1,3 +1,5 @@
+import type { Metadata } from 'next'
+import { getTranslations } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
 import { parseWeekParam, getWeekStart, toDateString, type WeekStartDay } from '@/lib/utils/week'
 import { PlannerClient } from '@/components/planner/PlannerClient'
@@ -6,6 +8,11 @@ import { getCurrentHouseholdId, getHouseholdWeekStartDay } from '@/lib/auth/hous
 
 interface PlannerPageProps {
   searchParams: Promise<{ week?: string }>
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('nav')
+  return { title: t('planner') }
 }
 
 export default async function PlannerPage(props: PlannerPageProps) {

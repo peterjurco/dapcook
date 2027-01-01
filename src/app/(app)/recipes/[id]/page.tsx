@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getLocale, getTranslations } from 'next-intl/server'
@@ -7,11 +8,17 @@ import { AddToPlanButton } from '@/components/recipe/AddToPlanButton'
 import { BackToRecipesLink } from '@/components/recipe/BackToRecipesLink'
 import { RecipeView } from '@/components/recipe/RecipeView'
 import { ShareRecipeButton } from '@/components/recipe/ShareRecipeButton'
+import { getRecipe } from '@/lib/recipes/get-recipe'
 import { buildTagMeta, type Taxonomy } from '@/lib/tags/taxonomy'
-import type { Recipe } from '@/types/database'
 
 interface Props {
   params: Promise<{ id: string }>
+}
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { id } = await props.params
+  const recipe = await getRecipe(id)
+  return recipe ? { title: recipe.title } : {}
 }
 
 export default async function RecipeDetailPage(props: Props) {
@@ -20,15 +27,14 @@ export default async function RecipeDetailPage(props: Props) {
   const t = await getTranslations({ locale, namespace: 'recipes' })
   const supabase = await createClient()
 
-  const [{ data: recipe, error }, { data: tagsMeta }, { data: groups }] = await Promise.all([
-    supabase.from('recipes').select('*').eq('id', params.id).single(),
+  const [r, { data: tagsMeta }, { data: groups }] = await Promise.all([
+    getRecipe(params.id),
     supabase.from('tags').select('name, color, group_id'),
     supabase.from('tag_groups').select('id, name, position').order('position'),
   ])
 
-  if (error || !recipe) notFound()
+  if (!r) notFound()
 
-  const r = recipe as Recipe
   const taxonomy: Taxonomy = { groups: groups ?? [], tags: buildTagMeta(tagsMeta ?? []) }
 
   const toolbar = (
