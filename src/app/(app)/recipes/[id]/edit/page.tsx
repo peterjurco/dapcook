@@ -1,27 +1,28 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import { ChevronLeft } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getRecipe } from '@/lib/recipes/get-recipe'
 import { RecipeForm } from '@/components/recipe/RecipeForm'
-import type { Recipe } from '@/types/database'
 
 interface Props {
   params: Promise<{ id: string }>
 }
 
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { id } = await props.params
+  const recipe = await getRecipe(id)
+  const t = await getTranslations('recipes')
+  const heading = t('editPage.heading')
+  return { title: recipe ? `${heading}: ${recipe.title}` : heading }
+}
+
 export default async function EditRecipePage(props: Props) {
   const params = await props.params;
   const t = await getTranslations('recipes')
-  const supabase = await createClient()
-
-  const { data: recipe, error } = await supabase
-    .from('recipes')
-    .select('*')
-    .eq('id', params.id)
-    .single()
-
-  if (error || !recipe) notFound()
+  const recipe = await getRecipe(params.id)
+  if (!recipe) notFound()
 
   return (
     <div className="p-6 lg:p-8">
@@ -35,7 +36,7 @@ export default async function EditRecipePage(props: Props) {
         </Link>
         <h1 className="text-2xl font-bold text-gray-900">{t('editPage.heading')}</h1>
       </div>
-      <RecipeForm recipe={recipe as Recipe} />
+      <RecipeForm recipe={recipe} />
     </div>
   )
 }

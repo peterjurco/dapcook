@@ -1,3 +1,5 @@
+import type { Metadata } from 'next'
+import { getTranslations } from 'next-intl/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentProfile } from '@/lib/auth/current-user'
@@ -8,6 +10,12 @@ import { isPersistedStep } from '@/lib/onboarding/steps'
 import { selectionFromSavedTags } from '@/lib/onboarding/tag-catalog'
 import { inviteUrl } from '@/lib/utils/invite'
 import { getOrigin } from '@/lib/auth/getOrigin'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('auth')
+  // Already names the app, so skip the layout's "| dapcook" suffix.
+  return { title: { absolute: `${t('onboarding.headingW')}${t('onboarding.headingRest')}` } }
+}
 
 export default async function OnboardingPage(props: { searchParams: Promise<{ joined?: string; welcome?: string }> }) {
   const searchParams = await props.searchParams;

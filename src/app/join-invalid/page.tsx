@@ -1,5 +1,11 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('auth')
+  return { title: t('joinInvalid.heading') }
+}
 
 export default async function JoinInvalidPage() {
   const t = await getTranslations('auth')

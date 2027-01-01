@@ -118,7 +118,7 @@ describe('SharedRecipePage', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ token: 'public-token' }) })
 
-    expect(metadata.title).toBe('Tomato < Pasta | dapcook')
+    expect(metadata.title).toBe('Tomato < Pasta')
     expect(metadata.openGraph).toMatchObject({ title: 'Tomato < Pasta', description: 'Fast pasta' })
     expect(metadata.robots).toEqual({ index: false, follow: false })
   })

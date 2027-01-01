@@ -12,6 +12,7 @@ import { RecipeTagStrip } from './RecipeTagStrip'
 import { useIngredientSearch } from './useIngredientSearch'
 import { activeFilterCount, applyFilters, type Range } from '@/lib/recipes/filters'
 import { parseFilterParams, serializeFilterParams } from '@/lib/recipes/filter-url'
+import { recipeListTitle } from '@/lib/recipes/list-title'
 import { rememberListUrl } from '@/lib/recipes/list-url-memory'
 import {
   buildFilterSections,
@@ -20,6 +21,7 @@ import {
   tagsByUsage,
   type Taxonomy,
 } from '@/lib/tags/taxonomy'
+import { fullPageTitle } from '@/lib/utils/page-title'
 import type { RecipeListItem } from '@/lib/recipes/list-columns'
 
 // Search and ingredient text land in the URL once typing pauses, so each
@@ -70,6 +72,7 @@ function FiltersButton({
 
 export function RecipeList({ recipes, taxonomy, defaultFilter }: RecipeListProps) {
   const t = useTranslations('recipes')
+  const tNav = useTranslations('nav')
   const knownTags = tagsByUsage(recipes)
   const initialDefault = sanitizeDefaultFilter(defaultFilter, knownTags)
   const pathname = usePathname()
@@ -130,6 +133,15 @@ export function RecipeList({ recipes, taxonomy, defaultFilter }: RecipeListProps
     }, URL_SYNC_DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [listQuery, pathname])
+
+  // `replaceState` doesn't re-run the page's generateMetadata, so the tab title
+  // has to follow the filters from here.
+  const pageTitle = fullPageTitle(
+    recipeListTitle(tNav('recipes'), { tags: selectionTouched ? selection : null, search, ingredient })
+  )
+  useEffect(() => {
+    document.title = pageTitle
+  }, [pageTitle])
 
   // Navigating to the list while already on it (the bottom-nav tab opens
   // plain /recipes) keeps this component mounted and only swaps the params.

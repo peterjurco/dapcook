@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { PROMPTS } from '@/lib/evals/prompts'
 import { PromptNav } from './_components/PromptNav'
 
-export const metadata: Metadata = { title: 'Evals · dapcook', robots: { index: false } }
+export const metadata: Metadata = { title: 'Evals', robots: { index: false } }
 
 /**
  * Local-only tool for building AI eval datasets: run a production prompt on an
